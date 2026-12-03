@@ -20,6 +20,8 @@
            (com.openai.models.admin.organization.projects.spendlimit ProjectSpendLimit ProjectSpendLimitDeleted ProjectSpendLimit$Currency ProjectSpendLimit$Interval ProjectSpendLimit$Enforcement ProjectSpendLimit$Enforcement$Status)
            (com.openai.models.admin.organization.spendlimit OrganizationSpendLimit OrganizationSpendLimitDeleted OrganizationSpendLimit$Currency OrganizationSpendLimit$Interval OrganizationSpendLimit$Enforcement OrganizationSpendLimit$Enforcement$Status)
            (com.openai.models.admin.organization.spendalerts OrganizationSpendAlert OrganizationSpendAlert$Currency OrganizationSpendAlert$Interval OrganizationSpendAlert$NotificationChannel)
+           (com.openai.models.admin.organization.health.alertrules AlertRuleCreateParams AlertRuleUpdateParams AlertRuleListParams AlertRuleDeleteParams)
+           (com.openai.models.admin.organization.health.alerts AlertRetrieveParams)
            (com.openai.models.admin.organization.workloadidentityproviders WorkloadIdentityProvider WorkloadIdentityProviderCreateParams WorkloadIdentityProviderListParams)
            (com.openai.models.admin.organization.workloadidentityproviders.federationrules FederationRule FederationRuleCreateParams FederationRuleListParams)
            (com.openai.models.admin.organization.usage UsageCompletionsParams UsageCostsParams UsageDecisionsParams
@@ -822,6 +824,82 @@
             :workload-identity-project-number "123456789"
             :workload-identity-provider-id "provider_1"}
            (:provider (#'admin/external-storage->map configuration))))))
+
+(deftest create-health-alert-rule-builds-params
+  (let [f (some-> (ns-resolve 'openai.admin 'create-health-alert-rule) deref)]
+    (is (fn? f) "organization health-rule create wrapper is public")))
+
+(deftest get-health-alert-rule-builds-params
+  (let [f (some-> (ns-resolve 'openai.admin 'get-health-alert-rule) deref)]
+    (is (fn? f) "organization health-rule retrieval wrapper is public")))
+
+(deftest update-health-alert-rule-builds-params
+  (let [f (some-> (ns-resolve 'openai.admin 'update-health-alert-rule) deref)]
+    (is (fn? f) "organization health-rule update wrapper is public")))
+
+(deftest list-health-alert-rules-builds-params
+  (let [f (some-> (ns-resolve 'openai.admin 'list-health-alert-rules) deref)]
+    (is (fn? f) "organization health-rule list wrapper is public")))
+
+(deftest delete-health-alert-rule-builds-params
+  (let [f (some-> (ns-resolve 'openai.admin 'delete-health-alert-rule) deref)]
+    (is (fn? f) "organization health-rule delete wrapper is public")))
+
+(deftest get-health-alert-builds-params
+  (let [f (some-> (ns-resolve 'openai.admin 'get-health-alert) deref)]
+    (is (fn? f) "organization health-alert retrieval wrapper is public")))
+
+(deftest project-create-health-alert-rule-builds-params
+  (is (fn? (some-> (ns-resolve 'openai.admin.projects 'create-health-alert-rule) deref))))
+
+(deftest project-get-health-alert-rule-builds-params
+  (is (fn? (some-> (ns-resolve 'openai.admin.projects 'get-health-alert-rule) deref))))
+
+(deftest project-update-health-alert-rule-builds-params
+  (is (fn? (some-> (ns-resolve 'openai.admin.projects 'update-health-alert-rule) deref))))
+
+(deftest project-list-health-alert-rules-builds-params
+  (is (fn? (some-> (ns-resolve 'openai.admin.projects 'list-health-alert-rules) deref))))
+
+(deftest project-delete-health-alert-rule-builds-params
+  (is (fn? (some-> (ns-resolve 'openai.admin.projects 'delete-health-alert-rule) deref))))
+
+(deftest project-get-health-alert-builds-params
+  (is (fn? (some-> (ns-resolve 'openai.admin.projects 'get-health-alert) deref))))
+
+(deftest health-alert-rule-params-preserve-ids-enums-and-unions
+  (let [req {:name "latency" :condition {:type :error-rate :status-class :5xx
+                                           :threshold 0.1 :window-seconds 60}
+             :filters {:models ["gpt-5"] :service-tiers [:priority]}
+             :notifications {:email {:enabled true :addresses ["ops@example.test"]}
+                             :webhook {:enabled true}}}
+        ^AlertRuleCreateParams create (#'admin/->health-alert-rule-create-params req)
+        ^AlertRuleUpdateParams update (#'admin/->health-alert-rule-update-params "rule_1"
+                                                                                  {:expected-version 2 :enabled false})
+        ^AlertRuleListParams list (#'admin/->health-alert-rule-list-params
+                                   {:enabled false :limit 10 :page "next" :type :error-rate})
+        ^AlertRuleDeleteParams delete (#'admin/->health-alert-rule-delete-params "rule_1" 2)
+        ^AlertRetrieveParams alert (#'admin/->health-alert-retrieve-params "alert_1")]
+    (is (= "latency" (.name create)))
+    (is (.isErrorRate (.condition create)))
+    (is (= ["priority"] (mapv #(.asString %) (impl/opt-get (.serviceTiers (impl/opt-get (.filters create)))))))
+    (is (= "rule_1" (impl/opt-get (.alertRuleId update))))
+    (is (= 2 (.expectedVersion update)))
+    (is (= false (impl/opt-get (.enabled list))))
+    (is (= "error_rate" (.asString (impl/opt-get (.type list)))))
+    (is (= "rule_1" (impl/opt-get (.alertRuleId delete))))
+    (is (= "alert_1" (impl/opt-get (.alertId alert))))))
+
+(deftest health-alert-rule-required-ids-raise-missing-key
+  (doseq [[f args key] [[#'admin/->health-alert-rule-update-params [nil {:expected-version 1}] :id]
+                        [#'admin/->health-alert-rule-delete-params [nil 1] :id]
+                        [#'admin/->health-alert-retrieve-params [nil] :id]
+                        [#'projects/->health-alert-rule-create-params [nil {:name "r" :condition {:type :prompt-cache-hit-rate :threshold 1}}] :project-id]
+                        [#'projects/->health-alert-rule-update-params [nil "rule_1" {:expected-version 1}] :project-id]
+                        [#'projects/->health-alert-rule-delete-params ["proj_1" nil 1] :id]
+                        [#'projects/->health-alert-retrieve-params ["proj_1" nil] :id]]]
+    (is (= {:openai/error :missing-key :key key}
+           (try (apply f args) (catch clojure.lang.ExceptionInfo e (ex-data e)))))))
 
 (deftest external-storage-oci-provider-builds-and-converts
   (let [^ExternalStorageCreateParams params

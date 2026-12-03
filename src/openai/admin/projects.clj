@@ -10,11 +10,14 @@
            (com.openai.models.admin.organization.projects.serviceaccounts.apikeys ApiKeyCreateParams ApiKeyCreateResponse)
            (com.openai.models.admin.organization.projects.servicetiersettings ProjectOptionalServiceTier ProjectServiceTierSettings ServiceTierSettingRetrieveParams ServiceTierSettingUpdateParams ServiceTierSettingUpdateParams$Default)
            (com.openai.models.admin.organization.projects.spendlimit ProjectSpendLimit ProjectSpendLimit$NotificationChannel ProjectSpendLimitDeleted SpendLimitUpdateParams SpendLimitUpdateParams$Currency SpendLimitUpdateParams$Interval SpendLimitUpdateParams$NotificationChannel SpendLimitUpdateParams$NotificationChannel$Builder)
+           (com.openai.models.admin.organization.projects.health.alertrules AlertRuleCreateParams AlertRuleCreateParams$Body AlertRuleDeleteParams AlertRuleListPage AlertRuleListParams AlertRuleListParams$Type AlertRuleUpdateParams AlertRuleUpdateParams$Body)
+           (com.openai.models.admin.organization.projects.health.alerts AlertRetrieveParams)
            (com.openai.models.admin.organization.roles Role)
            (com.openai.models.admin.organization.users OrganizationUser)
            (com.openai.services.blocking.admin OrganizationService)
            (com.openai.services.blocking.admin.organization ProjectService)
-           (com.openai.services.blocking.admin.organization.projects ApiKeyService CertificateService DataRetentionService GroupService ServiceTierSettingService SpendLimitService)
+           (com.openai.services.blocking.admin.organization.projects ApiKeyService CertificateService DataRetentionService GroupService HealthService ServiceTierSettingService SpendLimitService)
+           (com.openai.services.blocking.admin.organization.projects.health AlertRuleService AlertService)
            (com.openai.services.blocking.admin.organization.projects.groups RoleService)))
 
 (set! *warn-on-reflection* true)
@@ -631,6 +634,95 @@
   (impl/with-api-errors (let [^SpendLimitService s (.spendLimit (projects-service client))] (spend-limit->map (.update s project-id (->spend-limit-update-params project-id opts))))))
 (defn spend-limit-delete [^OpenAIClient client ^String project-id]
   (impl/with-api-errors (let [^SpendLimitService s (.spendLimit (projects-service client))] (spend-limit-deleted->map (.delete s project-id)))))
+
+;; Health alert rules
+
+(defn- health-map [value]
+  (letfn [(convert [x]
+            (cond
+              (map? x) (into {} (map (fn [[k v]] [k (cond
+                                                        (and (#{:type :object :status-class :metric :source-tier} k) (string? v)) (impl/->keyword v)
+                                                        (= :service-tiers k) (mapv impl/->keyword v)
+                                                        :else (convert v))]) x))
+              (vector? x) (mapv convert x)
+              :else x))]
+    (convert (impl/sdk-object->clj value))))
+
+(defn- ->health-alert-rule-create-params ^AlertRuleCreateParams [project-id req]
+  (when-not project-id (impl/missing-key! :project-id))
+  (doseq [k [:condition :name]] (when-not (get req k) (impl/missing-key! k)))
+  (-> (AlertRuleCreateParams/builder) (.projectId ^String project-id)
+      (.body ^AlertRuleCreateParams$Body (impl/sdk-input-object req AlertRuleCreateParams$Body)) (.build)))
+
+(defn- ->health-alert-rule-update-params ^AlertRuleUpdateParams [project-id id req]
+  (when-not project-id (impl/missing-key! :project-id))
+  (when-not id (impl/missing-key! :id))
+  (when-not (some? (:expected-version req)) (impl/missing-key! :expected-version))
+  (-> (AlertRuleUpdateParams/builder) (.projectId ^String project-id) (.alertRuleId ^String id)
+      (.body ^AlertRuleUpdateParams$Body (impl/sdk-input-object req AlertRuleUpdateParams$Body)) (.build)))
+
+(defn- ->health-alert-rule-list-params ^AlertRuleListParams [project-id {:keys [enabled limit page type]}]
+  (when-not project-id (impl/missing-key! :project-id))
+  (let [b (AlertRuleListParams/builder)]
+    (.projectId b ^String project-id)
+    (when (some? enabled) (.enabled b (boolean enabled)))
+    (when limit (.limit b (long limit)))
+    (when page (.page b ^String page))
+    (when type (.type b (AlertRuleListParams$Type/of (impl/enum-name type))))
+    (.build b)))
+
+(defn- ->health-alert-rule-delete-params ^AlertRuleDeleteParams [project-id id expected-version]
+  (when-not project-id (impl/missing-key! :project-id))
+  (when-not id (impl/missing-key! :id))
+  (when-not (some? expected-version) (impl/missing-key! :expected-version))
+  (-> (AlertRuleDeleteParams/builder) (.projectId ^String project-id) (.alertRuleId ^String id)
+      (.expectedVersion (long expected-version)) (.build)))
+
+(defn- ->health-alert-retrieve-params ^AlertRetrieveParams [project-id id]
+  (when-not project-id (impl/missing-key! :project-id))
+  (when-not id (impl/missing-key! :id))
+  (-> (AlertRetrieveParams/builder) (.projectId ^String project-id) (.alertId ^String id) (.build)))
+
+(defn- health-service ^HealthService [^OpenAIClient client]
+  (.health (projects-service client)))
+
+(defn create-health-alert-rule [^OpenAIClient client project-id req]
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.create s (->health-alert-rule-create-params project-id req))))))
+
+(defn get-health-alert-rule [^OpenAIClient client project-id id]
+  (when-not project-id (impl/missing-key! :project-id))
+  (when-not id (impl/missing-key! :id))
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.retrieve s ^String project-id
+                             (-> (com.openai.models.admin.organization.projects.health.alertrules.AlertRuleRetrieveParams/builder)
+                                 (.projectId ^String project-id) (.alertRuleId ^String id) (.build)))))))
+
+(defn update-health-alert-rule [^OpenAIClient client project-id id req]
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.update s (->health-alert-rule-update-params project-id id req))))))
+
+(defn list-health-alert-rules
+  ([^OpenAIClient client project-id] (list-health-alert-rules client project-id {}))
+  ([^OpenAIClient client project-id opts]
+   (impl/with-api-errors
+     (let [^AlertRuleService s (.alertRules (health-service client))
+           ^AlertRuleListPage p (.list s ^String project-id (->health-alert-rule-list-params project-id opts))]
+       (mapv health-map (impl/all-pages p))))))
+
+(defn delete-health-alert-rule [^OpenAIClient client project-id id expected-version]
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.delete s ^String project-id
+                           (->health-alert-rule-delete-params project-id id expected-version))))))
+
+(defn get-health-alert [^OpenAIClient client project-id id]
+  (impl/with-api-errors
+    (let [^AlertService s (.alerts (health-service client))]
+      (health-map (.retrieve s (->health-alert-retrieve-params project-id id))))))
 
 ;; Spend alerts
 

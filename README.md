@@ -17,18 +17,18 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "0.54.0"}
+net.clojars.savya/openai-clj {:mvn/version "0.55.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "0.54.0"]
+[net.clojars.savya/openai-clj "0.55.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 4.114.0](https://github.com/openai/openai-java/releases/tag/v4.114.0).
+Tracks [`com.openai/openai-java` 4.116.0](https://github.com/openai/openai-java/releases/tag/v4.116.0).
 
 ## SDK helper wrappers
 
@@ -523,8 +523,10 @@ the beta multi-agent orchestration platform - see "Beta Agents API" above.
 `openai.content-provenance-checks` contains Content Provenance Checks.
 `openai.admin` includes organization external-storage configuration, external-key
 create/retrieve/list/delete/validation, workload-identity-provider CRUD/list, and
-per-provider federation-rule CRUD/list operations, plus organization usage reporting
-including `usage-decisions`. `openai.admin.projects` includes project
+per-provider federation-rule CRUD/list operations, organization health-alert rule
+CRUD/list and alert retrieval, plus organization usage reporting including
+`usage-decisions`. `openai.admin.projects` includes project health-alert rule
+CRUD/list and alert retrieval, project
 API key update via `api-key-update`, and service-tier settings retrieval and
 update via `service-tier-settings-retrieve` and `service-tier-settings-update`.
 `openai.safety` includes safety alert and safety case retrieval.

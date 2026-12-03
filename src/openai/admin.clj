@@ -14,12 +14,15 @@
            (com.openai.models.admin.organization.projects Project ProjectCreateParams ProjectListPage ProjectListParams ProjectUpdateParams)
            (com.openai.models.admin.organization.spendlimit OrganizationSpendLimit OrganizationSpendLimit$NotificationChannel OrganizationSpendLimitDeleted SpendLimitUpdateParams SpendLimitUpdateParams$Currency SpendLimitUpdateParams$Interval SpendLimitUpdateParams$NotificationChannel SpendLimitUpdateParams$NotificationChannel$Builder)
            (com.openai.models.admin.organization.spendalerts OrganizationSpendAlert OrganizationSpendAlertDeleted OrganizationSpendAlert$NotificationChannel SpendAlertCreateParams SpendAlertCreateParams$Currency SpendAlertCreateParams$Interval SpendAlertCreateParams$NotificationChannel SpendAlertListPage SpendAlertListParams SpendAlertListParams$Order SpendAlertUpdateParams SpendAlertUpdateParams$Currency SpendAlertUpdateParams$Interval SpendAlertUpdateParams$NotificationChannel)
+           (com.openai.models.admin.organization.health.alertrules AlertRuleCreateParams AlertRuleCreateParams$Body AlertRuleDeleteParams AlertRuleListPage AlertRuleListParams AlertRuleListParams$Type AlertRuleUpdateParams AlertRuleUpdateParams$Body)
+           (com.openai.models.admin.organization.health.alerts AlertRetrieveParams)
            (com.openai.models.admin.organization.roles Role RoleCreateParams RoleDeleteResponse RoleListPage RoleListParams RoleListParams$Order RoleUpdateParams)
            (com.openai.models.admin.organization.users OrganizationUser UserDeleteResponse UserListPage UserListParams UserUpdateParams)
            (com.openai.models.admin.organization.workloadidentityproviders WorkloadIdentityProvider WorkloadIdentityProviderCreateParams WorkloadIdentityProviderCreateParams$Body WorkloadIdentityProviderDeleteParams WorkloadIdentityProviderListPage WorkloadIdentityProviderListParams WorkloadIdentityProviderListParams$Order WorkloadIdentityProviderRetrieveParams WorkloadIdentityProviderUpdateParams WorkloadIdentityProviderUpdateParams$Body)
            (com.openai.models.admin.organization.workloadidentityproviders.federationrules FederationRule FederationRuleCreateParams FederationRuleCreateParams$Body FederationRuleDeleteParams FederationRuleListPage FederationRuleListParams FederationRuleListParams$Order FederationRuleRetrieveParams FederationRuleUpdateParams FederationRuleUpdateParams$Body)
            (com.openai.services.blocking.admin OrganizationService)
-           (com.openai.services.blocking.admin.organization AdminApiKeyService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService InviteService ProjectService RoleService SpendAlertService SpendLimitService UsageService UserService WorkloadIdentityProviderService)
+           (com.openai.services.blocking.admin.organization AdminApiKeyService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService SpendAlertService SpendLimitService UsageService UserService WorkloadIdentityProviderService)
+           (com.openai.services.blocking.admin.organization.health AlertRuleService AlertService)
            (com.openai.services.blocking.admin.organization.workloadidentityproviders FederationRuleService)))
 (set! *warn-on-reflection* true)
 
@@ -684,6 +687,88 @@
   (impl/with-api-errors (let [^SpendLimitService s (.spendLimit (organization client))] (spend-limit->map (.update s (->spend-limit-update-params opts))))))
 (defn spend-limit-delete [^OpenAIClient client]
   (impl/with-api-errors (let [^SpendLimitService s (.spendLimit (organization client))] (spend-limit-deleted->map (.delete s)))))
+
+;; Health alert rules
+
+(defn- health-map [value]
+  (letfn [(convert [x]
+            (cond
+              (map? x) (into {} (map (fn [[k v]] [k (cond
+                                                        (and (#{:type :object :status-class :metric :source-tier} k) (string? v)) (impl/->keyword v)
+                                                        (= :service-tiers k) (mapv impl/->keyword v)
+                                                        :else (convert v))]) x))
+              (vector? x) (mapv convert x)
+              :else x))]
+    (convert (impl/sdk-object->clj value))))
+
+(defn- ->health-alert-rule-create-params ^AlertRuleCreateParams [req]
+  (doseq [k [:condition :name]] (when-not (get req k) (impl/missing-key! k)))
+  (-> (AlertRuleCreateParams/builder)
+      (.body ^AlertRuleCreateParams$Body (impl/sdk-input-object req AlertRuleCreateParams$Body))
+      (.build)))
+
+(defn- ->health-alert-rule-update-params ^AlertRuleUpdateParams [id req]
+  (when-not id (impl/missing-key! :id))
+  (when-not (some? (:expected-version req)) (impl/missing-key! :expected-version))
+  (-> (AlertRuleUpdateParams/builder)
+      (.alertRuleId ^String id)
+      (.body ^AlertRuleUpdateParams$Body (impl/sdk-input-object req AlertRuleUpdateParams$Body))
+      (.build)))
+
+(defn- ->health-alert-rule-list-params ^AlertRuleListParams [{:keys [enabled limit page type]}]
+  (let [b (AlertRuleListParams/builder)]
+    (when (some? enabled) (.enabled b (boolean enabled)))
+    (when limit (.limit b (long limit)))
+    (when page (.page b ^String page))
+    (when type (.type b (AlertRuleListParams$Type/of (impl/enum-name type))))
+    (.build b)))
+
+(defn- ->health-alert-rule-delete-params ^AlertRuleDeleteParams [id expected-version]
+  (when-not id (impl/missing-key! :id))
+  (when-not (some? expected-version) (impl/missing-key! :expected-version))
+  (-> (AlertRuleDeleteParams/builder) (.alertRuleId ^String id)
+      (.expectedVersion (long expected-version)) (.build)))
+
+(defn- ->health-alert-retrieve-params ^AlertRetrieveParams [id]
+  (when-not id (impl/missing-key! :id))
+  (-> (AlertRetrieveParams/builder) (.alertId ^String id) (.build)))
+
+(defn- health-service ^HealthService [^OpenAIClient client]
+  (.health (organization client)))
+
+(defn create-health-alert-rule [^OpenAIClient client req]
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.create s (->health-alert-rule-create-params req))))))
+
+(defn get-health-alert-rule [^OpenAIClient client id]
+  (when-not id (impl/missing-key! :id))
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.retrieve s ^String id)))))
+
+(defn update-health-alert-rule [^OpenAIClient client id req]
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.update s (->health-alert-rule-update-params id req))))))
+
+(defn list-health-alert-rules
+  ([^OpenAIClient client] (list-health-alert-rules client {}))
+  ([^OpenAIClient client opts]
+   (impl/with-api-errors
+     (let [^AlertRuleService s (.alertRules (health-service client))
+           ^AlertRuleListPage p (.list s (->health-alert-rule-list-params opts))]
+       (mapv health-map (impl/all-pages p))))))
+
+(defn delete-health-alert-rule [^OpenAIClient client id expected-version]
+  (impl/with-api-errors
+    (let [^AlertRuleService s (.alertRules (health-service client))]
+      (health-map (.delete s (->health-alert-rule-delete-params id expected-version))))))
+
+(defn get-health-alert [^OpenAIClient client id]
+  (impl/with-api-errors
+    (let [^AlertService s (.alerts (health-service client))]
+      (health-map (.retrieve s (->health-alert-retrieve-params id))))))
 (defn- ->user-update-params ^UserUpdateParams [^String id {:keys [developer-persona role role-id technical-level]}]
   (let [b (UserUpdateParams/builder)] (.userId b id)
     (when developer-persona (.developerPersona b ^String developer-persona))

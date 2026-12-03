@@ -2,7 +2,7 @@
 
 `openai.admin` covers organization resources and usage. `openai.admin.projects`
 covers project-scoped API keys, service accounts, limits, permissions, users,
-groups, roles, retention, spend alerts, certificates, and service-tier settings.
+groups, roles, retention, spend alerts, health alerts, certificates, and service-tier settings.
 
 Admin wrappers take positional resource IDs such as project, group, user, and
 role. They then take a kebab-case map for optional body or query values. This
@@ -14,6 +14,13 @@ and `spend-limit-delete`. Project spend limits use the same functions in
 with project and service-account IDs to create a service-account API key.
 Use `service-tier-settings-retrieve` and `service-tier-settings-update` with a
 project ID to manage the project default and enabled service tiers.
+
+Health alert rules use `create-health-alert-rule`, `get-health-alert-rule`,
+`update-health-alert-rule`, `list-health-alert-rules`, and
+`delete-health-alert-rule`; `get-health-alert` retrieves a generated alert.
+The project variants live in `openai.admin.projects` and take the project ID
+first. Rules accept the SDK's complete kebab-case condition, filters, and
+notification maps; enum values are keywords.
 
 External key management uses `external-key-create`, `external-key-retrieve`,
 `external-key-list`, `external-key-delete`, and `external-key-validate`.
