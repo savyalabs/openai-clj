@@ -6,6 +6,7 @@
            (com.openai.core.http Headers)
            (com.openai.models.webhooks AgentEnvironmentExpiredWebhookEvent AgentEnvironmentFailedWebhookEvent AgentEnvironmentReadyWebhookEvent AgentEnvironmentSuspendedWebhookEvent
                                        AgentSessionActionRequiredWebhookEvent AgentSessionCreatedWebhookEvent
+                                       HealthAlertResolvedWebhookEvent HealthAlertTriggeredWebhookEvent
                                        LiveTransportConnectedWebhookEvent
                                        RealtimeCallIncomingWebhookEvent SafetyDeactivationIssuedWebhookEvent SafetyWarningIssuedWebhookEvent
                                        UnwrapWebhookEvent WebhookCreateParams WebhookTestParams WebhookUpdateParams WebhookVerificationParams)
@@ -77,6 +78,32 @@
     (is (= "case_2" (get-in (impl/sdk-object->clj deactivation) [:data :id])))
     (is (= "srtp" (get-in (impl/sdk-object->clj incoming)
                             [:data :sip-media-security])))))
+
+(deftest converts-health-alert-webhook-events
+  (let [triggered (impl/sdk-input-object
+                   {:id "evt_triggered" :created-at 126 :object "event"
+                    :type "health.alert.triggered" :data {:id "alert_1"}}
+                   HealthAlertTriggeredWebhookEvent)
+        resolved (impl/sdk-input-object
+                  {:id "evt_resolved" :created-at 127 :object "event"
+                   :type "health.alert.resolved" :data {:id "alert_1"}}
+                  HealthAlertResolvedWebhookEvent)]
+    (is (= {:type "health.alert.triggered" :data {:id "alert_1"}}
+           (select-keys (impl/sdk-object->clj (UnwrapWebhookEvent/ofHealthAlertTriggered triggered))
+                        [:type :data])))
+    (is (= {:type "health.alert.resolved" :data {:id "alert_1"}}
+           (select-keys (impl/sdk-object->clj (UnwrapWebhookEvent/ofHealthAlertResolved resolved))
+                        [:type :data])))))
+
+(deftest webhook-health-alert-event-types
+  (let [event-types [:health.alert.triggered :health.alert.resolved]
+        create (#'webhooks/->create-params {:name "health" :url "https://example.test"
+                                            :event-types event-types})
+        update (#'webhooks/->update-params "we_123" {:event-types event-types})]
+    (is (= ["health.alert.triggered" "health.alert.resolved"]
+           (mapv #(.asString %) (.eventTypes ^WebhookCreateParams create))))
+    (is (= ["health.alert.triggered" "health.alert.resolved"]
+           (mapv #(.asString %) (opt (.eventTypes ^WebhookUpdateParams update)))))))
 
 (deftest translates-agent-session-webhook-event-types
   (let [create (#'webhooks/->create-params {:name "agent" :url "https://example.test"

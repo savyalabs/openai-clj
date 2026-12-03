@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-02
+
+### Added
+
+- Support organization and project health alert-rule CRUD/list operations and
+  health alert retrieval.
+- Support health alert triggered and resolved webhook events.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 4.116.0.
+
 ## [0.54.0] - 2026-11-26
 
 ### Added
