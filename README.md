@@ -17,18 +17,18 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "0.55.0"}
+net.clojars.savya/openai-clj {:mvn/version "0.56.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "0.55.0"]
+[net.clojars.savya/openai-clj "0.56.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 4.116.0](https://github.com/openai/openai-java/releases/tag/v4.116.0).
+Tracks [`com.openai/openai-java` 4.117.0](https://github.com/openai/openai-java/releases/tag/v4.117.0).
 
 ## SDK helper wrappers
 

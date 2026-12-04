@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-04
+
+### Added
+
+- Support project API key spend limits when creating service accounts and
+  service-account API keys, updating project API keys, and reading API keys.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 4.117.0.
+
 ## [0.55.0] - 2026-12-02
 
 ### Added

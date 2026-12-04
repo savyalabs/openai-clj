@@ -3,11 +3,13 @@
   (:require [openai.impl :as impl])
   (:import (com.openai.client OpenAIClient)
            (com.openai.core JsonField)
-           (com.openai.models.admin.organization.projects.apikeys ApiKeyDeleteParams ApiKeyDeleteResponse ApiKeyListPage ApiKeyListParams ApiKeyListParams$OwnerProjectAccess ApiKeyRetrieveParams ApiKeyUpdateParams ProjectApiKey ProjectApiKey$Owner ProjectApiKey$Owner$ServiceAccount ProjectApiKey$Owner$User)
+           (com.openai.models.admin.organization.projects ProjectApiKeySpendLimit)
+           (com.openai.models.admin.organization.projects.apikeys ApiKeyDeleteParams ApiKeyDeleteResponse ApiKeyListPage ApiKeyListParams ApiKeyListParams$OwnerProjectAccess ApiKeyRetrieveParams ApiKeyUpdateParams ApiKeyUpdateParams$SpendLimit ProjectApiKey ProjectApiKey$Owner ProjectApiKey$Owner$ServiceAccount ProjectApiKey$Owner$User)
            (com.openai.models.admin.organization.projects.certificates CertificateActivatePage CertificateActivateParams CertificateActivateResponse CertificateActivateResponse$CertificateDetails CertificateDeactivatePage CertificateDeactivateParams CertificateDeactivateResponse CertificateDeactivateResponse$CertificateDetails CertificateListPage CertificateListParams CertificateListParams$Order CertificateListResponse CertificateListResponse$CertificateDetails)
            (com.openai.models.admin.organization.projects.dataretention DataRetentionRetrieveParams DataRetentionUpdateParams DataRetentionUpdateParams$RetentionType ProjectDataRetention)
            (com.openai.models.admin.organization.projects.groups GroupCreateParams GroupDeleteParams GroupDeleteResponse GroupListPage GroupListParams GroupListParams$Order GroupRetrieveParams GroupRetrieveParams$GroupType ProjectGroup)
-           (com.openai.models.admin.organization.projects.serviceaccounts.apikeys ApiKeyCreateParams ApiKeyCreateResponse)
+           (com.openai.models.admin.organization.projects.serviceaccounts ServiceAccountCreateParams$SpendLimit)
+           (com.openai.models.admin.organization.projects.serviceaccounts.apikeys ApiKeyCreateParams ApiKeyCreateParams$SpendLimit ApiKeyCreateResponse)
            (com.openai.models.admin.organization.projects.servicetiersettings ProjectOptionalServiceTier ProjectServiceTierSettings ServiceTierSettingRetrieveParams ServiceTierSettingUpdateParams ServiceTierSettingUpdateParams$Default)
            (com.openai.models.admin.organization.projects.spendlimit ProjectSpendLimit ProjectSpendLimit$NotificationChannel ProjectSpendLimitDeleted SpendLimitUpdateParams SpendLimitUpdateParams$Currency SpendLimitUpdateParams$Interval SpendLimitUpdateParams$NotificationChannel SpendLimitUpdateParams$NotificationChannel$Builder)
            (com.openai.models.admin.organization.projects.health.alertrules AlertRuleCreateParams AlertRuleCreateParams$Body AlertRuleDeleteParams AlertRuleListPage AlertRuleListParams AlertRuleListParams$Type AlertRuleUpdateParams AlertRuleUpdateParams$Body)
@@ -28,6 +30,26 @@
 
 ;; API keys
 
+(defn- spend-limit-values [{:keys [currency interval threshold-amount]}]
+  (when-not currency (impl/missing-key! :currency))
+  (when-not interval (impl/missing-key! :interval))
+  (when-not (some? threshold-amount) (impl/missing-key! :threshold-amount))
+  {:currency currency :interval interval :threshold-amount threshold-amount})
+
+(defn- project-api-key-spend-limit->map [^ProjectApiKeySpendLimit limit]
+  {:currency (impl/->keyword (impl/json-value->clj (._currency limit)))
+   :enforcement (impl/->keyword (.status (.enforcement limit)))
+   :interval (impl/->keyword (impl/json-value->clj (._interval limit)))
+   :threshold-amount (.thresholdAmount limit)})
+
+(defn- ->api-key-update-spend-limit ^ApiKeyUpdateParams$SpendLimit [spend-limit]
+  (let [{:keys [currency interval threshold-amount]} (spend-limit-values spend-limit)]
+    (-> (ApiKeyUpdateParams$SpendLimit/builder)
+        (.currency (com.openai.core.JsonValue/from (impl/enum-name currency)))
+        (.interval (com.openai.core.JsonValue/from (impl/enum-name interval)))
+        (.thresholdAmount (long threshold-amount))
+        (.build))))
+
 (defn- ->api-key-retrieve-params ^ApiKeyRetrieveParams [^String project-id ^String key-id]
   (-> (ApiKeyRetrieveParams/builder) (.projectId project-id) (.apiKeyId key-id) (.build)))
 
@@ -40,7 +62,7 @@
     (.build b)))
 
 (defn- ->api-key-update-params ^ApiKeyUpdateParams
-  [^String project-id ^String key-id {:keys [expires-in-seconds]}]
+  [^String project-id ^String key-id {:keys [expires-in-seconds spend-limit]}]
   (when-not project-id (impl/missing-key! :project-id))
   (when-not key-id (impl/missing-key! :key-id))
   (when-not (some? expires-in-seconds) (impl/missing-key! :expires-in-seconds))
@@ -48,6 +70,7 @@
       (.projectId project-id)
       (.apiKeyId key-id)
       (.expiresInSeconds (long expires-in-seconds))
+      (cond-> spend-limit (.spendLimit (->api-key-update-spend-limit spend-limit)))
       (.build)))
 
 (defn- api-key-service-account->map [^ProjectApiKey$Owner$ServiceAccount a]
@@ -68,6 +91,8 @@
              :owner (api-key-owner->map (.owner k)) :redacted-value (.redactedValue k)}
       (.isPresent (.expiresAt k)) (assoc :expires-at (impl/opt-get (.expiresAt k)))
       (.isPresent (.lastUsedAt k)) (assoc :last-used-at (impl/opt-get (.lastUsedAt k)))
+      (.isPresent (.spendLimit k))
+      (assoc :spend-limit (project-api-key-spend-limit->map (impl/opt-get (.spendLimit k))))
       (and (not (.isMissing owner-project-access)) (not (.isNull owner-project-access)))
       (assoc :owner-project-access (impl/->keyword (.asString (.ownerProjectAccess k)))))))
 
@@ -555,12 +580,21 @@
 
 ;; Service accounts
 
-(defn- ->service-account-create-params [^String project-id {:keys [name expires-in-seconds]}]
+(defn- ->service-account-create-spend-limit ^ServiceAccountCreateParams$SpendLimit [spend-limit]
+  (let [{:keys [currency interval threshold-amount]} (spend-limit-values spend-limit)]
+    (-> (ServiceAccountCreateParams$SpendLimit/builder)
+        (.currency (com.openai.core.JsonValue/from (impl/enum-name currency)))
+        (.interval (com.openai.core.JsonValue/from (impl/enum-name interval)))
+        (.thresholdAmount (long threshold-amount))
+        (.build))))
+
+(defn- ->service-account-create-params [^String project-id {:keys [name expires-in-seconds spend-limit]}]
   (when-not name (impl/missing-key! :name))
   (let [b (-> (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountCreateParams/builder)
               (.projectId project-id)
               (.name ^String name))]
     (when expires-in-seconds (.expiresInSeconds b (long expires-in-seconds)))
+    (when spend-limit (.spendLimit b (->service-account-create-spend-limit spend-limit)))
     (.build b)))
 (defn- service-account->map [^com.openai.models.admin.organization.projects.serviceaccounts.ProjectServiceAccount a] {:id (.id a) :created-at (.createdAt a) :name (.name a) :role (impl/->keyword (.role a))})
 (defn- service-account-create->map [^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountCreateResponse a]
@@ -572,7 +606,10 @@
              (cond-> {:id (.id k) :created-at (.createdAt k)
                       :name (.name k) :value (.value k)}
                (.isPresent (.expiresAt k))
-               (assoc :expires-at (impl/opt-get (.expiresAt k))))))))
+               (assoc :expires-at (impl/opt-get (.expiresAt k)))
+               (.isPresent (.spendLimit k))
+               (assoc :spend-limit (project-api-key-spend-limit->map
+                                    (impl/opt-get (.spendLimit k)))))))))
 (defn- ->service-account-list-params ^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountListParams [^String project-id {:keys [after limit]}] (let [b (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountListParams/builder)] (.projectId b project-id) (when after (.after b ^String after)) (when limit (.limit b (long limit))) (.build b)))
 (defn service-account-create [^OpenAIClient client ^String project-id req] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client))] (service-account-create->map (.create s (->service-account-create-params project-id req))))))
 (defn service-account-retrieve [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client))] (service-account->map (.retrieve s (-> (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountRetrieveParams/builder) (.projectId project-id) (.serviceAccountId id) (.build)))))))
@@ -582,16 +619,26 @@
 
 (defn- ->service-account-api-key-create-params
   ^ApiKeyCreateParams [^String project-id ^String service-account-id
-                       {:keys [name scopes expires-in-seconds]}]
+                       {:keys [name scopes expires-in-seconds spend-limit]}]
   (when-not project-id (impl/missing-key! :project-id)) (when-not service-account-id (impl/missing-key! :service-account-id))
   (let [b (ApiKeyCreateParams/builder)] (.projectId b project-id) (.serviceAccountId b service-account-id)
     (when name (.name b ^String name))
     (when scopes (.scopes b ^java.util.List scopes))
     (when expires-in-seconds (.expiresInSeconds b (long expires-in-seconds)))
+    (when spend-limit
+      (let [{:keys [currency interval threshold-amount]} (spend-limit-values spend-limit)]
+        (.spendLimit b
+                     (-> (ApiKeyCreateParams$SpendLimit/builder)
+                         (.currency (com.openai.core.JsonValue/from (impl/enum-name currency)))
+                         (.interval (com.openai.core.JsonValue/from (impl/enum-name interval)))
+                         (.thresholdAmount (long threshold-amount))
+                         (.build)))))
     (.build b)))
 (defn- service-account-api-key-create-response->map [^ApiKeyCreateResponse a]
   (cond-> {:id (.id a) :created-at (.createdAt a) :name (.name a) :value (.value a)}
-    (.isPresent (.expiresAt a)) (assoc :expires-at (impl/opt-get (.expiresAt a)))))
+    (.isPresent (.expiresAt a)) (assoc :expires-at (impl/opt-get (.expiresAt a)))
+    (.isPresent (.spendLimit a))
+    (assoc :spend-limit (project-api-key-spend-limit->map (impl/opt-get (.spendLimit a))))))
 (defn service-account-api-key-create [^OpenAIClient client ^String project-id ^String service-account-id opts]
   (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.serviceaccounts.ApiKeyService s (.apiKeys (.serviceAccounts (projects-service client)))]
                           (service-account-api-key-create-response->map (.create s (->service-account-api-key-create-params project-id service-account-id opts))))))
