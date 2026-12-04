@@ -10,11 +10,11 @@
            (com.openai.models.admin.organization.groups Group Group$Builder GroupCreateParams)
            (com.openai.models.admin.organization.groups.users UserCreateParams)
            (com.openai.models.admin.organization.invites Invite Invite$Builder Invite$Role Invite$Status)
-           (com.openai.models.admin.organization.projects Project ProjectCreateParams)
-           (com.openai.models.admin.organization.projects.apikeys ApiKeyListParams ApiKeyListParams$OwnerProjectAccess ApiKeyUpdateParams ProjectApiKey ProjectApiKey$Owner ProjectApiKey$OwnerProjectAccess)
+           (com.openai.models.admin.organization.projects Project ProjectApiKeySpendLimit ProjectApiKeySpendLimit$Enforcement ProjectApiKeySpendLimit$Enforcement$Status ProjectCreateParams)
+           (com.openai.models.admin.organization.projects.apikeys ApiKeyListParams ApiKeyListParams$OwnerProjectAccess ApiKeyUpdateParams ApiKeyUpdateParams$SpendLimit ProjectApiKey ProjectApiKey$Owner ProjectApiKey$OwnerProjectAccess)
            (com.openai.models.admin.organization.projects.servicetiersettings ProjectOptionalServiceTier ProjectServiceTierSettings ProjectServiceTierSettings$Default ServiceTierSettingRetrieveParams ServiceTierSettingUpdateParams ServiceTierSettingUpdateParams$Default ServiceTierSettingUpdateParams$EnabledTiers)
            (com.openai.models.admin.organization.projects.ratelimits ProjectRateLimit RateLimitUpdateRateLimitParams)
-           (com.openai.models.admin.organization.projects.serviceaccounts ProjectServiceAccount ServiceAccountCreateParams ServiceAccountCreateResponse ServiceAccountCreateResponse$ApiKey ServiceAccountCreateResponse$Role)
+           (com.openai.models.admin.organization.projects.serviceaccounts ProjectServiceAccount ServiceAccountCreateParams ServiceAccountCreateParams$SpendLimit ServiceAccountCreateResponse ServiceAccountCreateResponse$ApiKey ServiceAccountCreateResponse$Role)
            (com.openai.models.admin.organization.projects.serviceaccounts.apikeys ApiKeyCreateResponse)
            (com.openai.models.admin.organization.projects.users.roles RoleListResponse)
            (com.openai.models.admin.organization.projects.spendlimit ProjectSpendLimit ProjectSpendLimitDeleted ProjectSpendLimit$Currency ProjectSpendLimit$Interval ProjectSpendLimit$Enforcement ProjectSpendLimit$Enforcement$Status)
@@ -357,6 +357,15 @@
     (is (= "deploy" (impl/opt-get (.name p))))
     (is (= ["api.responses.write"] (impl/opt-get (.scopes p))))))
 
+(deftest service-account-api-key-spend-limit-reaches-sdk-builders
+  (let [f (some-> (ns-resolve 'openai.admin.projects '->service-account-api-key-create-params) deref)
+        p (f "proj_1" "svc_1" {:spend-limit {:currency :usd :interval :month
+                                                :threshold-amount 2500}})
+        limit (impl/opt-get (.spendLimit p))]
+    (is (= "usd" (impl/json-value->clj (._currency limit))))
+    (is (= "month" (impl/json-value->clj (._interval limit))))
+    (is (= 2500 (.thresholdAmount limit)))))
+
 (deftest converts-service-account-api-key-create-response
   (let [response (-> (ApiKeyCreateResponse/builder) (.id "key_1") (.createdAt 456)
                      (.name "deploy") (.value "sk-secret") (.expiresAt 4056) (.build))
@@ -528,6 +537,17 @@
     (is (= "key_1" (impl/opt-get (.apiKeyId p))))
     (is (= 3600 (.expiresInSeconds p)))))
 
+(deftest project-api-key-update-spend-limit-reaches-sdk-builder
+  (let [f (some-> (ns-resolve 'openai.admin.projects '->api-key-update-params) deref)
+        ^ApiKeyUpdateParams p
+        (f "proj_1" "key_1" {:expires-in-seconds 3600
+                               :spend-limit {:currency :usd :interval :month
+                                             :threshold-amount 2500}})
+        ^ApiKeyUpdateParams$SpendLimit limit (impl/opt-get (.spendLimit p))]
+    (is (= "usd" (impl/json-value->clj (._currency limit))))
+    (is (= "month" (impl/json-value->clj (._interval limit))))
+    (is (= 2500 (.thresholdAmount limit)))))
+
 (deftest project-api-key-update-requires-fields
   (let [f (some-> (ns-resolve 'openai.admin.projects '->api-key-update-params) deref)]
     (is (thrown? clojure.lang.ExceptionInfo (f nil "key_1" {:expires-in-seconds 3600})))
@@ -648,6 +668,46 @@
       (is (= "proj_1" (impl/opt-get (.projectId p))))
       (is (= "deploy" (.name p)))
       (is (= 3600 (impl/opt-get (.expiresInSeconds p)))))))
+
+(deftest project-service-account-spend-limit-reaches-sdk-builder
+  (let [f (some-> (ns-resolve 'openai.admin.projects '->service-account-create-params) deref)
+        ^ServiceAccountCreateParams p
+        (f "proj_1" {:name "deploy"
+                      :spend-limit {:currency :usd :interval :month
+                                    :threshold-amount 2500}})
+        ^ServiceAccountCreateParams$SpendLimit limit (impl/opt-get (.spendLimit p))]
+    (is (= "usd" (impl/json-value->clj (._currency limit))))
+    (is (= "month" (impl/json-value->clj (._interval limit))))
+    (is (= 2500 (.thresholdAmount limit)))))
+
+(deftest project-api-key-spend-limits-round-trip
+  (let [limit (-> (ProjectApiKeySpendLimit/builder)
+                  (.currency (com.openai.core.JsonValue/from "usd"))
+                  (.enforcement (-> (ProjectApiKeySpendLimit$Enforcement/builder)
+                                    (.status (ProjectApiKeySpendLimit$Enforcement$Status/of "enforcing"))
+                                    (.build)))
+                  (.interval (com.openai.core.JsonValue/from "month"))
+                  (.thresholdAmount 2500)
+                  (.build))
+        expected {:currency :usd :enforcement :enforcing :interval :month :threshold-amount 2500}
+        api-key (-> (ProjectApiKey/builder) (.id "key_1") (.createdAt 123)
+                    (.name "Deploy") (.owner (-> (ProjectApiKey$Owner/builder) (.build)))
+                    (.ownerProjectAccess (ProjectApiKey$OwnerProjectAccess/of "active"))
+                    (.redactedValue "sk-...abc") (.spendLimit limit) (.build))
+        service-account-api-key (-> (ServiceAccountCreateResponse$ApiKey/builder)
+                                    (.id "key_1") (.createdAt 456) (.name "Initial key")
+                                    (.value "sk-secret") (.spendLimit limit) (.build))
+        api-key-response (-> (ApiKeyCreateResponse/builder) (.id "key_1") (.createdAt 456)
+                             (.name "deploy") (.value "sk-secret") (.spendLimit limit) (.build))]
+    (is (= expected (:spend-limit (#'projects/project-api-key->map api-key))))
+    (is (= expected (get-in (#'projects/service-account-create->map
+                             (-> (ServiceAccountCreateResponse/builder) (.id "svc_1")
+                                 (.createdAt 123) (.name "Deploy")
+                                 (.role (ServiceAccountCreateResponse$Role/of "member"))
+                                 (.apiKey service-account-api-key) (.build)))
+                            [:api-key :spend-limit])))
+    (is (= expected (:spend-limit (#'projects/service-account-api-key-create-response->map
+                                    api-key-response))))))
 
 (deftest converts-project-service-account-create-response
   (when-let [f (some-> (ns-resolve 'openai.admin.projects 'service-account-create->map) deref)]
