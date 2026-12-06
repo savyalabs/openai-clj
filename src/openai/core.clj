@@ -179,6 +179,7 @@
                                          ResponseCreateParams$BackgroundOptions
                                          ResponseCreateParams$BackgroundOptions$CompletionWindow
                                          ResponseCreateParams$Builder
+                                         ResponseCreateParams$StorageRouting
                                          ResponseCreateParams$Input
                                          ResponseCreateParams$Image
                                          ResponseCreateParams$Image$ContextCompression
@@ -967,13 +968,18 @@
     (when continuation-id (.continuationId b ^String continuation-id))
     (.build b)))
 
+(defn- ->storage-routing ^ResponseCreateParams$StorageRouting [{:keys [routing-key]}]
+  (let [b (ResponseCreateParams$StorageRouting/builder)]
+    (when routing-key (.routingKey b ^String routing-key))
+    (.build b)))
+
 (defn- ->params ^ResponseCreateParams
   [{:keys [model input instructions max-output-tokens temperature top-p
            metadata previous-response-id store reasoning user tools tool-choice
            parallel-tool-calls background include truncation prompt-cache-key prompt-cache-options
            safety-identifier service-tier max-tool-calls top-logprobs
            json-schema verbosity conversation stream-options moderation prompt
-           context-management prompt-cache-retention access-programs image background-options]}]
+           context-management prompt-cache-retention access-programs image background-options storage-routing]}]
   (when-not model (impl/missing-key! :model))
   (when-not input (impl/missing-key! :input))
   (let [^ResponseCreateParams$Builder b (ResponseCreateParams/builder)]
@@ -1017,6 +1023,7 @@
     (when stream-options (.streamOptions b (->stream-options stream-options)))
     (when moderation (.moderation b (->moderation moderation)))
     (when image (.image b (->response-image image)))
+    (when storage-routing (.storageRouting b (->storage-routing storage-routing)))
     (.build b)))
 
 (defn- ->input-token-count-params ^InputTokenCountParams

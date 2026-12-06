@@ -61,7 +61,12 @@
       (.build b))))
 
 (defn- agent->map ^clojure.lang.IPersistentMap [^Agent agent]
-  (impl/sdk-object->clj agent))
+  (walk/postwalk
+   (fn [value]
+     (if (map? value)
+       (into {} (remove (comp nil? val)) value)
+       value))
+   (impl/sdk-object->clj agent)))
 
 (defn create
   "Create an agent from a kebab-case request map."

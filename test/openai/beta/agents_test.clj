@@ -144,6 +144,27 @@
     (is (= [{:type "automations"}]
            (:tools (agent->map response))))))
 
+(deftest beta-agent-history-and-memory-tools
+  (let [build-params (resolve-agents-var '->agent-create-params)
+        agent->map (resolve-agents-var 'agent->map)
+        history (-> (com.openai.models.beta.agents.PersistedAgentTool$History/builder)
+                    (.storeId "hs_123") .build)
+        memory (-> (com.openai.models.beta.agents.PersistedAgentTool$Memory/builder)
+                   (.memoryStoreId "ms_123") (.instructions "Remember priorities") .build)
+        response (-> (agent-response "agent_memory" "Recall") (.toBuilder)
+                     (.addTool (com.openai.models.beta.agents.PersistedAgentTool/ofHistory history))
+                     (.addTool (com.openai.models.beta.agents.PersistedAgentTool/ofMemory memory)) .build)]
+    (is (= [{:type "history" :store_id "hs_123"}
+            {:type "memory" :memory_store_id "ms_123" :instructions "Remember priorities"}]
+           (-> ^AgentCreateParams
+               (build-params {:model "gpt-5.2"
+                              :tools [{:type :history :store-id "hs_123"}
+                                      {:type :memory :memory-store-id "ms_123" :instructions "Remember priorities"}]})
+               ._additionalBodyProperties (get "tools") json-value->clj)))
+    (is (= [{:type "history" :store-id "hs_123"}
+            {:type "memory" :memory-store-id "ms_123" :instructions "Remember priorities"}]
+           (:tools (agent->map response))))))
+
 (deftest agent-compaction-and-time-awareness-build-params
   (let [build-params (resolve-agents-var '->agent-create-params)
         ^AgentCreateParams p (build-params {:model "gpt-5"

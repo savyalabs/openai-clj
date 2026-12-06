@@ -3,9 +3,14 @@
             [openai.admin :as admin]
             [openai.admin.projects :as projects]
             [openai.impl :as impl])
-  (:import (com.openai.models.admin.organization.adminapikeys AdminApiKeyCreateParams)
+  (:import (com.openai.core JsonValue)
+           (com.openai.client OpenAIClient)
+           (com.openai.models.admin.organization OrganizationProfile)
+           (com.openai.models.admin.organization.apikeysettings OrganizationApiKeySettings)
+           (com.openai.models.admin.organization.servicetiersettings OrganizationServiceTierSettings)
+           (com.openai.models.admin.organization.adminapikeys AdminApiKeyCreateParams)
            (com.openai.models.admin.organization.auditlogs AuditLogListParams AuditLogListParams$EventType AuditLogListResponse AuditLogListResponse$Builder AuditLogListResponse$ExternalStorageRegistered AuditLogListResponse$Type)
-           (com.openai.models.admin.organization.externalstorage ExternalStorageConfiguration ExternalStorageConfiguration$Status ExternalStorageCreateParams ExternalStorageDeleteParams ExternalStorageListParams ExternalStorageListParams$Order ExternalStorageRetrieveParams ExternalStorageValidateParams GcpExternalStorageProvider OciExternalStorageProvider)
+           (com.openai.models.admin.organization.externalstorage CustomEndpointProvider ExternalStorageConfiguration ExternalStorageConfiguration$Status ExternalStorageCreateParams ExternalStorageDeleteParams ExternalStorageListParams ExternalStorageListParams$Order ExternalStorageRetrieveParams ExternalStorageValidateParams GcpExternalStorageProvider OciExternalStorageProvider)
            (com.openai.models.admin.organization.externalkeys ExternalKey ExternalKeyCreateParams ExternalKeyListParams)
            (com.openai.models.admin.organization.groups Group Group$Builder GroupCreateParams)
            (com.openai.models.admin.organization.groups.users UserCreateParams)
@@ -34,8 +39,97 @@
                                                       UsageWebSearchCallsResponse$Data$Result$OrganizationUsageWebSearchesResult
                                                       UsageWebSearchCallsResponse$Data$Result$OrganizationUsageWebSearchesResult$ApiSource
                                                       UsageCostsResponse$Data$Result$OrganizationCostsResult
-                                                      UsageCostsResponse$Data$Result$OrganizationCostsResult$ApiSource)))
+                                                      UsageCostsResponse$Data$Result$OrganizationCostsResult$ApiSource)
+           (com.openai.services.blocking AdminService)
+           (com.openai.services.blocking.admin OrganizationService)
+           (com.openai.services.blocking.admin.organization ApiKeySettingService ServiceTierSettingService)))
 (set! *warn-on-reflection* true)
+
+(defn- client-for-organization [organization]
+  (let [admin-service (proxy [AdminService] [] (organization [] organization))]
+    (proxy [OpenAIClient] [] (admin [] admin-service))))
+
+(deftest organization-settings-build-new-sdk-params
+  (let [p (#'admin/->organization-update-params {:description "Research" :title "Lab"})
+        keys (#'admin/->api-key-settings-update-params
+              {:creation {:service-account-keys {:allowed true}
+                          :user-owned-project-keys {:allowed false}}})
+        tiers (#'admin/->service-tier-settings-update-params {:enabled-tiers [:flex :ultrafast]})]
+    (is (= "Research" (-> p .body .asDescriptionUpdate .description)))
+    (is (true? (-> keys .creation .serviceAccountKeys impl/opt-get .allowed)))
+    (is (false? (-> keys .creation .userOwnedProjectKeys impl/opt-get .allowed)))
+    (is (= ["flex" "ultrafast"]
+           (mapv str (-> tiers .enabledTiers .asProjectOptionalService))))))
+
+(deftest organization-settings-require-update-values
+  (is (thrown? clojure.lang.ExceptionInfo (#'admin/->organization-update-params {})))
+  (is (thrown? clojure.lang.ExceptionInfo
+               (#'admin/->service-tier-settings-update-params {}))))
+
+(deftest organization-settings-public-functions-round-trip-kebab-maps
+  (let [profile (-> (OrganizationProfile/builder) (.id "org_123") (.createdAt 1)
+                    (.name "Research") (.description "Labs") (.title "AI") (.personal false)
+                    (.object_ (JsonValue/from "organization")) (.build))
+        api-settings (impl/sdk-input-object
+                      {:creation {:service-account-keys {:allowed true}
+                                  :user-owned-project-keys {:allowed false}}}
+                      OrganizationApiKeySettings)
+        tiers (-> (OrganizationServiceTierSettings/builder)
+                  (.enabledTiersOfProjectOptionalService
+                   [(ProjectOptionalServiceTier/of "flex")])
+                  (.object_ (JsonValue/from "organization.service_tier_settings")) (.build))
+        api-service (proxy [ApiKeySettingService] []
+                      (retrieve [] api-settings) (update [_] api-settings))
+        tier-service (proxy [ServiceTierSettingService] []
+                       (retrieve [] tiers) (update [_] tiers))
+        organization (proxy [OrganizationService] []
+                       (retrieve [] profile) (update [_] profile)
+                       (apiKeySettings [] api-service) (serviceTierSettings [] tier-service))
+        client (client-for-organization organization)]
+    (is (= {:id "org_123" :created-at 1 :name "Research" :description "Labs"
+            :title "AI" :personal false}
+           (admin/get-organization client)))
+    (is (= {:id "org_123" :created-at 1 :name "Research" :description "Labs"
+            :title "AI" :personal false}
+           (admin/update-organization client {:title "AI"})))
+    (is (= {:creation {:service-account-keys {:allowed true}
+                       :user-owned-project-keys {:allowed false}}}
+           (admin/get-api-key-settings client)))
+    (is (= {:creation {:service-account-keys {:allowed true}
+                       :user-owned-project-keys {:allowed false}}}
+           (admin/update-api-key-settings client {:creation {:service-account-keys {:allowed true}}})))
+    (is (= {:enabled-tiers [:flex]} (admin/get-service-tier-settings client)))
+    (is (= {:enabled-tiers [:flex]}
+           (admin/update-service-tier-settings client {:enabled-tiers [:flex]})))))
+
+(deftest new-usage-group-by-values-reach-sdk-builders
+  (is (= ["completion_window"]
+         (mapv str (impl/opt-get (.groupBy (#'admin/->usage-completions-params
+                                             {:start-time 1 :group-by [:completion-window]}))))))
+  (is (= ["completion_window"]
+         (mapv str (impl/opt-get (.groupBy (#'admin/->usage-costs-params
+                                             {:start-time 1 :group-by [:completion-window]})))))))
+
+(deftest every-usage-kind-maps-completion-window-results
+  (let [result-classes ["UsageAudioSpeechesResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageAudioTranscriptionsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageCodeInterpreterSessionsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageCompletionsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageCostsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageEmbeddingsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageFileSearchCallsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageImagesResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageModerationsResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageVectorStoresResponse$Data$Result$OrganizationUsageCompletionsResult"
+                        "UsageWebSearchCallsResponse$Data$Result$OrganizationUsageCompletionsResult"]
+        mapper (some-> (ns-resolve 'openai.admin 'usage-completion-window-result->map) deref)]
+    (is (fn? mapper))
+    (doseq [class-name result-classes]
+      (let [result (impl/sdk-input-object
+                    {:input-tokens 1 :num-model-requests 2 :output-tokens 3
+                     :completion-window "2h"}
+                    (Class/forName (str "com.openai.models.admin.organization.usage." class-name)))]
+        (is (= :2h (:completion-window (mapper result))) class-name)))))
 
 (deftest external-key-create-aws-builds-params
   (let [^ExternalKeyCreateParams p (#'admin/->external-key-create-params
@@ -1063,5 +1157,32 @@
                   (.externalStorageRegistered registered) (.build))]
     (is (= {:type :oci :bucket "exports" :region "us-ashburn-1"
             :tenancy-ocid "ocid1.tenancy.oc1..example"}
+           (get-in (#'admin/audit-log->map event)
+                   [:external-storage-registered :data :provider])))))
+
+(deftest custom-endpoint-external-storage-and-audit-log-providers-convert
+  (let [provider (-> (CustomEndpointProvider/builder)
+                     (.endpointUrl "https://storage.example")
+                     (.signingSecretHint "secret_…")
+                     (.type (JsonValue/from "custom_endpoint"))
+                     (.build))
+        configuration (-> (ExternalStorageConfiguration/builder)
+                          (.id "storage_1") (.createdAt 123) (.geography "us")
+                          (.object_ (JsonValue/from "external_storage")) (.projectId "proj_1")
+                          (.provider provider) (.status (ExternalStorageConfiguration$Status/of "active"))
+                          (.build))
+        audit-provider
+        (com.openai.models.admin.organization.auditlogs.AuditLogListResponse$ExternalStorageRegistered$Data$Provider/ofCustomEndpoint)
+        data (-> (com.openai.models.admin.organization.auditlogs.AuditLogListResponse$ExternalStorageRegistered$Data/builder)
+                 (.geography "us") (.provider audit-provider) (.build))
+        registered (-> (AuditLogListResponse$ExternalStorageRegistered/builder)
+                       (.id "storage_1") (.data data) (.build))
+        event (-> (AuditLogListResponse/builder) (.id "log_1") (.effectiveAt 123)
+                  (.type (AuditLogListResponse$Type/of "external_storage_registered"))
+                  (.externalStorageRegistered registered) (.build))]
+    (is (= {:type :custom-endpoint :endpoint-url "https://storage.example"
+            :signing-secret-hint "secret_…"}
+           (:provider (#'admin/external-storage->map configuration))))
+    (is (= {:type :custom-endpoint}
            (get-in (#'admin/audit-log->map event)
                    [:external-storage-registered :data :provider])))))

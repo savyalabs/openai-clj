@@ -689,12 +689,17 @@
     (when continuation-id (.continuationId b ^String continuation-id))
     (.build b)))
 
+(defn- ->storage-routing ^com.openai.models.beta.responses.ResponseCreateParams$StorageRouting [{:keys [routing-key]}]
+  (let [b (com.openai.models.beta.responses.ResponseCreateParams$StorageRouting/builder)]
+    (when routing-key (.routingKey b ^String routing-key))
+    (.build b)))
+
 (defn- ->params ^ResponseCreateParams
   [{:keys [model input instructions max-output-tokens temperature top-p metadata previous-response-id
            store reasoning user tool-choice parallel-tool-calls background include truncation
            prompt-cache-key prompt-cache-options safety-identifier service-tier max-tool-calls
            top-logprobs stream-options betas multi-agent tools json-schema verbosity conversation
-           moderation prompt context-management prompt-cache-retention access-programs image background-options]}]
+           moderation prompt context-management prompt-cache-retention access-programs image background-options storage-routing]}]
   (when-not model (impl/missing-key! :model))
   (when-not input (impl/missing-key! :input))
   (let [^ResponseCreateParams$Builder b (ResponseCreateParams/builder)]
@@ -745,6 +750,7 @@
     (when conversation (.conversation b ^String conversation))
     (when moderation (.moderation b (->moderation moderation)))
     (when image (.image b (->response-image image)))
+    (when storage-routing (.storageRouting b (->storage-routing storage-routing)))
     (.build b)))
 
 (defn- ->retrieve-params ^ResponseRetrieveParams

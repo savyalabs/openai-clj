@@ -3,17 +3,20 @@
   (:require [openai.impl :as impl])
   (:import (com.openai.client OpenAIClient)
            (com.openai.core JsonValue)
+           (com.openai.models.admin.organization OrganizationProfile OrganizationUpdateParams OrganizationUpdateParams$Body OrganizationUpdateParams$Body$DescriptionUpdate OrganizationUpdateParams$Body$TitleUpdate)
            (com.openai.models.admin.organization.adminapikeys AdminApiKey AdminApiKey$Owner AdminApiKeyCreateParams AdminApiKeyCreateResponse AdminApiKeyDeleteResponse AdminApiKeyListPage AdminApiKeyListParams AdminApiKeyListParams$Order)
+           (com.openai.models.admin.organization.apikeysettings ApiKeySettingUpdateParams ApiKeySettingUpdateParams$Builder ApiKeySettingUpdateParams$Creation OrganizationApiKeySettings)
            (com.openai.models.admin.organization.auditlogs AuditLogListPage AuditLogListParams AuditLogListParams$EffectiveAt AuditLogListParams$EventType AuditLogListResponse)
            (com.openai.models.admin.organization.certificates Certificate Certificate$CertificateDetails CertificateActivatePage CertificateActivateParams CertificateActivateResponse CertificateActivateResponse$CertificateDetails CertificateCreateParams CertificateDeactivatePage CertificateDeactivateParams CertificateDeactivateResponse CertificateDeactivateResponse$CertificateDetails CertificateDeleteResponse CertificateListPage CertificateListParams CertificateListParams$Order CertificateListResponse CertificateListResponse$CertificateDetails CertificateRetrieveParams CertificateRetrieveParams$Include CertificateUpdateParams)
            (com.openai.models.admin.organization.dataretention DataRetentionUpdateParams DataRetentionUpdateParams$RetentionType OrganizationDataRetention)
-           (com.openai.models.admin.organization.externalstorage ExternalStorageConfiguration ExternalStorageCreateParams ExternalStorageCreateParams$Provider ExternalStorageDeleted ExternalStorageDeleteParams ExternalStorageListPage ExternalStorageListParams ExternalStorageListParams$Order ExternalStorageRetrieveParams ExternalStorageValidateParams)
+           (com.openai.models.admin.organization.externalstorage ExternalStorageConfiguration ExternalStorageCreateParams ExternalStorageCreateParams$Provider ExternalStorageCreateParams$Provider$CustomEndpoint ExternalStorageDeleted ExternalStorageDeleteParams ExternalStorageListPage ExternalStorageListParams ExternalStorageListParams$Order ExternalStorageRetrieveParams ExternalStorageValidateParams)
            (com.openai.models.admin.organization.externalkeys ExternalKey ExternalKeyCreateParams ExternalKeyCreateParams$Body ExternalKeyDeleteParams ExternalKeyListPage ExternalKeyListParams ExternalKeyListParams$Order ExternalKeyListParams$Purpose ExternalKeyRetrieveParams ExternalKeyValidateParams ExternalKeyValidateResponse)
            (com.openai.models.admin.organization.groups Group GroupCreateParams GroupDeleteResponse GroupListPage GroupListParams GroupListParams$Order GroupUpdateParams GroupUpdateResponse)
            (com.openai.models.admin.organization.invites Invite Invite$Project InviteCreateParams InviteCreateParams$Project InviteCreateParams$Project$Role InviteCreateParams$Role InviteDeleteResponse InviteListPage InviteListParams)
            (com.openai.models.admin.organization.projects Project ProjectCreateParams ProjectListPage ProjectListParams ProjectUpdateParams)
            (com.openai.models.admin.organization.spendlimit OrganizationSpendLimit OrganizationSpendLimit$NotificationChannel OrganizationSpendLimitDeleted SpendLimitUpdateParams SpendLimitUpdateParams$Currency SpendLimitUpdateParams$Interval SpendLimitUpdateParams$NotificationChannel SpendLimitUpdateParams$NotificationChannel$Builder)
            (com.openai.models.admin.organization.spendalerts OrganizationSpendAlert OrganizationSpendAlertDeleted OrganizationSpendAlert$NotificationChannel SpendAlertCreateParams SpendAlertCreateParams$Currency SpendAlertCreateParams$Interval SpendAlertCreateParams$NotificationChannel SpendAlertListPage SpendAlertListParams SpendAlertListParams$Order SpendAlertUpdateParams SpendAlertUpdateParams$Currency SpendAlertUpdateParams$Interval SpendAlertUpdateParams$NotificationChannel)
+           (com.openai.models.admin.organization.servicetiersettings OrganizationServiceTierSettings ServiceTierSettingUpdateParams ServiceTierSettingUpdateParams$EnabledTiers)
            (com.openai.models.admin.organization.health.alertrules AlertRuleCreateParams AlertRuleCreateParams$Body AlertRuleDeleteParams AlertRuleListPage AlertRuleListParams AlertRuleListParams$Type AlertRuleUpdateParams AlertRuleUpdateParams$Body)
            (com.openai.models.admin.organization.health.alerts AlertRetrieveParams)
            (com.openai.models.admin.organization.roles Role RoleCreateParams RoleDeleteResponse RoleListPage RoleListParams RoleListParams$Order RoleUpdateParams)
@@ -21,7 +24,7 @@
            (com.openai.models.admin.organization.workloadidentityproviders WorkloadIdentityProvider WorkloadIdentityProviderCreateParams WorkloadIdentityProviderCreateParams$Body WorkloadIdentityProviderDeleteParams WorkloadIdentityProviderListPage WorkloadIdentityProviderListParams WorkloadIdentityProviderListParams$Order WorkloadIdentityProviderRetrieveParams WorkloadIdentityProviderUpdateParams WorkloadIdentityProviderUpdateParams$Body)
            (com.openai.models.admin.organization.workloadidentityproviders.federationrules FederationRule FederationRuleCreateParams FederationRuleCreateParams$Body FederationRuleDeleteParams FederationRuleListPage FederationRuleListParams FederationRuleListParams$Order FederationRuleRetrieveParams FederationRuleUpdateParams FederationRuleUpdateParams$Body)
            (com.openai.services.blocking.admin OrganizationService)
-           (com.openai.services.blocking.admin.organization AdminApiKeyService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService SpendAlertService SpendLimitService UsageService UserService WorkloadIdentityProviderService)
+           (com.openai.services.blocking.admin.organization AdminApiKeyService ApiKeySettingService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService ServiceTierSettingService SpendAlertService SpendLimitService UsageService UserService WorkloadIdentityProviderService)
            (com.openai.services.blocking.admin.organization.health AlertRuleService AlertService)
            (com.openai.services.blocking.admin.organization.workloadidentityproviders FederationRuleService)))
 (set! *warn-on-reflection* true)
@@ -38,6 +41,75 @@
 
 (defn- organization ^OrganizationService [^OpenAIClient client]
   (.organization (.admin client)))
+
+(defn- organization-profile->map [^OrganizationProfile profile]
+  (cond-> {:id (.id profile) :created-at (.createdAt profile) :personal (.personal profile)}
+    (.isPresent (.name profile)) (assoc :name (impl/opt-get (.name profile)))
+    (.isPresent (.description profile)) (assoc :description (impl/opt-get (.description profile)))
+    (.isPresent (.title profile)) (assoc :title (impl/opt-get (.title profile)))))
+
+(defn- ->organization-update-params ^OrganizationUpdateParams [{:keys [description title]}]
+  (when-not (or description title) (impl/missing-key! :description))
+  (let [^OrganizationUpdateParams$Body body
+        (if description
+          (let [b (OrganizationUpdateParams$Body$DescriptionUpdate/builder)]
+            (.description b ^String description)
+            (when title (.title b ^String title))
+            (OrganizationUpdateParams$Body/ofDescriptionUpdate (.build b)))
+          (let [b (OrganizationUpdateParams$Body$TitleUpdate/builder)]
+            (.title b ^String title)
+            (when description (.description b ^String description))
+            (OrganizationUpdateParams$Body/ofTitleUpdate (.build b))))]
+    (-> (OrganizationUpdateParams/builder) (.body body) (.build))))
+
+(defn get-organization [^OpenAIClient client]
+  (impl/with-api-errors (organization-profile->map (.retrieve (organization client)))))
+
+(defn update-organization [^OpenAIClient client opts]
+  (impl/with-api-errors
+    (organization-profile->map (.update (organization client) (->organization-update-params opts)))))
+
+(defn- api-key-settings->map [^OrganizationApiKeySettings settings]
+  (impl/sdk-object->clj settings))
+
+(defn- ->api-key-settings-update-params ^ApiKeySettingUpdateParams [opts]
+  (let [^ApiKeySettingUpdateParams$Builder b (ApiKeySettingUpdateParams/builder)
+        ^ApiKeySettingUpdateParams$Creation creation
+        (impl/sdk-input-object (:creation opts) ApiKeySettingUpdateParams$Creation)]
+    (.creation b creation)
+    (.build b)))
+
+(defn get-api-key-settings [^OpenAIClient client]
+  (impl/with-api-errors (api-key-settings->map (.retrieve ^ApiKeySettingService (.apiKeySettings (organization client))))))
+
+(defn update-api-key-settings [^OpenAIClient client opts]
+  (impl/with-api-errors
+    (api-key-settings->map (.update ^ApiKeySettingService (.apiKeySettings (organization client))
+                                   (->api-key-settings-update-params opts)))))
+
+(defn- service-tier-settings->map [^OrganizationServiceTierSettings settings]
+  {:enabled-tiers (let [tiers (.enabledTiers settings)]
+                    (if (.isAll tiers) :all
+                        (mapv #(impl/->keyword (str %))
+                              (.asProjectOptionalService tiers))))})
+
+(defn- ->service-tier-settings-update-params ^ServiceTierSettingUpdateParams [{:keys [enabled-tiers]}]
+  (when-not enabled-tiers (impl/missing-key! :enabled-tiers))
+  (-> (ServiceTierSettingUpdateParams/builder)
+      (.enabledTiers (if (= :all enabled-tiers)
+                       (ServiceTierSettingUpdateParams$EnabledTiers/ofAll)
+                       (ServiceTierSettingUpdateParams$EnabledTiers/ofProjectOptionalService
+                        (mapv #(com.openai.models.admin.organization.projects.servicetiersettings.ProjectOptionalServiceTier/of
+                                (impl/enum-name %)) enabled-tiers))))
+      (.build)))
+
+(defn get-service-tier-settings [^OpenAIClient client]
+  (impl/with-api-errors (service-tier-settings->map (.retrieve ^ServiceTierSettingService (.serviceTierSettings (organization client))))))
+
+(defn update-service-tier-settings [^OpenAIClient client opts]
+  (impl/with-api-errors
+    (service-tier-settings->map (.update ^ServiceTierSettingService (.serviceTierSettings (organization client))
+                                        (->service-tier-settings-update-params opts)))))
 
 (defn- ->external-key-create-params ^ExternalKeyCreateParams [req]
   (when-not (:type req) (impl/missing-key! :type))
@@ -128,14 +200,19 @@
       {:status (.status response)})))
 
 (defn- ->external-storage-create-params ^ExternalStorageCreateParams
-  [{:keys [project-id provider]}]
+  [{:keys [project-id provider custom-endpoint-provider]}]
   (when-not project-id (impl/missing-key! :project-id))
-  (when-not provider (impl/missing-key! :provider))
+  (when-not (or provider custom-endpoint-provider) (impl/missing-key! :provider))
   (let [^com.openai.models.admin.organization.externalstorage.ExternalStorageCreateParams$Builder b
-        (ExternalStorageCreateParams/builder)]
+        (ExternalStorageCreateParams/builder)
+        ^ExternalStorageCreateParams$Provider sdk-provider
+        (if custom-endpoint-provider
+          (ExternalStorageCreateParams$Provider/ofCustomEndpoint
+           (impl/sdk-input-object custom-endpoint-provider
+                                  ExternalStorageCreateParams$Provider$CustomEndpoint))
+          (impl/sdk-input-object provider ExternalStorageCreateParams$Provider))]
     (.projectId b ^String project-id)
-    (.provider b ^ExternalStorageCreateParams$Provider
-               (impl/sdk-input-object provider ExternalStorageCreateParams$Provider))
+    (.provider b sdk-provider)
     (.build b)))
 
 (defn- ->external-storage-retrieve-params ^ExternalStorageRetrieveParams [^String id]
@@ -884,6 +961,11 @@
 (defn- usage-bucket-width [bucket-width]
   (case bucket-width :minute "1m" :hour "1h" :day "1d" (impl/enum-name bucket-width)))
 
+(defn- usage-completion-window-result->map [result]
+  (let [mapped (impl/sdk-object->clj result)]
+    (cond-> mapped
+      (:completion-window mapped) (update :completion-window impl/->keyword))))
+
 (defn- ->usage-audio-speeches-params ^com.openai.models.admin.organization.usage.UsageAudioSpeechesParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids models project-ids user-ids]}]
   (when-not (some? start-time) (impl/missing-key! :start-time))
   (let [^com.openai.models.admin.organization.usage.UsageAudioSpeechesParams$Builder b (com.openai.models.admin.organization.usage.UsageAudioSpeechesParams/builder)]
@@ -905,7 +987,11 @@
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-audio-speeches-bucket->map [^com.openai.models.admin.organization.usage.UsageAudioSpeechesResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageAudioSpeechesResponse$Data$Result r] (usage-audio-speeches-result->map (.asOrganizationUsageAudioSpeeches r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageAudioSpeechesResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-audio-speeches-result->map (.asOrganizationUsageAudioSpeeches r))))
+                  (.results bucket))})
 (defn usage-audio-speeches [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -936,7 +1022,11 @@
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-audio-transcriptions-bucket->map [^com.openai.models.admin.organization.usage.UsageAudioTranscriptionsResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageAudioTranscriptionsResponse$Data$Result r] (usage-audio-transcriptions-result->map (.asOrganizationUsageAudioTranscriptions r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageAudioTranscriptionsResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-audio-transcriptions-result->map (.asOrganizationUsageAudioTranscriptions r))))
+                  (.results bucket))})
 (defn usage-audio-transcriptions [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -961,7 +1051,11 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))))
 (defn- usage-code-interpreter-sessions-bucket->map [^com.openai.models.admin.organization.usage.UsageCodeInterpreterSessionsResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCodeInterpreterSessionsResponse$Data$Result r] (usage-code-interpreter-sessions-result->map (.asOrganizationUsageCodeInterpreterSessions r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCodeInterpreterSessionsResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-code-interpreter-sessions-result->map (.asOrganizationUsageCodeInterpreterSessions r))))
+                  (.results bucket))})
 (defn usage-code-interpreter-sessions [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -988,8 +1082,9 @@
 (defn- usage-completions-result->map [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data$Result$OrganizationUsageCompletionsResult r]
   (cond-> {:input-tokens (.inputTokens r) :num-model-requests (.numModelRequests r) :output-tokens (.outputTokens r)}
     (.isPresent (.apiKeyId r)) (assoc :api-key-id (impl/opt-get (.apiKeyId r)))
-    (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (.asString ^com.openai.core.Enum (impl/opt-get (.apiSource r)))))
+    (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (str (impl/opt-get (.apiSource r)))) )
     (.isPresent (.batch r)) (assoc :batch (impl/opt-get (.batch r)))
+    (.isPresent (.completionWindow r)) (assoc :completion-window (impl/->keyword (str (impl/opt-get (.completionWindow r)))) )
     (.isPresent (.inputAudioTokens r)) (assoc :input-audio-tokens (impl/opt-get (.inputAudioTokens r)))
     (.isPresent (.inputCacheWrite12hTokens r)) (assoc :input-cache-write-12h-tokens (impl/opt-get (.inputCacheWrite12hTokens r)))
     (.isPresent (.inputCachedTokens r)) (assoc :input-cached-tokens (impl/opt-get (.inputCachedTokens r)))
@@ -1029,7 +1124,8 @@
   (cond-> {}
     (.isPresent (.amount r)) (assoc :amount (usage-cost-amount->map (impl/opt-get (.amount r))))
     (.isPresent (.apiKeyId r)) (assoc :api-key-id (impl/opt-get (.apiKeyId r)))
-    (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (.asString ^com.openai.core.Enum (impl/opt-get (.apiSource r)))))
+    (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (str (impl/opt-get (.apiSource r)))) )
+    (.isPresent (.completionWindow r)) (assoc :completion-window (impl/->keyword (str (impl/opt-get (.completionWindow r)))) )
     (.isPresent (.lineItem r)) (assoc :line-item (impl/opt-get (.lineItem r)))
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.quantity r)) (assoc :quantity (impl/opt-get (.quantity r)))
@@ -1128,7 +1224,11 @@
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-embeddings-bucket->map [^com.openai.models.admin.organization.usage.UsageEmbeddingsResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageEmbeddingsResponse$Data$Result r] (usage-embeddings-result->map (.asOrganizationUsageEmbeddings r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageEmbeddingsResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-embeddings-result->map (.asOrganizationUsageEmbeddings r))))
+                  (.results bucket))})
 (defn usage-embeddings [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1158,7 +1258,11 @@
     (.isPresent (.vectorStoreId r)) (assoc :vector-store-id (impl/opt-get (.vectorStoreId r)))))
 (defn- usage-file-search-calls-bucket->map [^com.openai.models.admin.organization.usage.UsageFileSearchCallsResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageFileSearchCallsResponse$Data$Result r] (usage-file-search-calls-result->map (.asOrganizationUsageFileSearches r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageFileSearchCallsResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-file-search-calls-result->map (.asOrganizationUsageFileSearches r))))
+                  (.results bucket))})
 (defn usage-file-search-calls [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1191,7 +1295,11 @@
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-images-bucket->map [^com.openai.models.admin.organization.usage.UsageImagesResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageImagesResponse$Data$Result r] (usage-images-result->map (.asOrganizationUsageImages r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageImagesResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-images-result->map (.asOrganizationUsageImages r))))
+                  (.results bucket))})
 (defn usage-images [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1222,7 +1330,11 @@
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-moderations-bucket->map [^com.openai.models.admin.organization.usage.UsageModerationsResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageModerationsResponse$Data$Result r] (usage-moderations-result->map (.asOrganizationUsageModerations r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageModerationsResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-moderations-result->map (.asOrganizationUsageModerations r))))
+                  (.results bucket))})
 (defn usage-moderations [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1247,7 +1359,11 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))))
 (defn- usage-vector-stores-bucket->map [^com.openai.models.admin.organization.usage.UsageVectorStoresResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageVectorStoresResponse$Data$Result r] (usage-vector-stores-result->map (.asOrganizationUsageVectorStores r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageVectorStoresResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-vector-stores-result->map (.asOrganizationUsageVectorStores r))))
+                  (.results bucket))})
 (defn usage-vector-stores [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1273,14 +1389,18 @@
 (defn- usage-web-search-calls-result->map [^com.openai.models.admin.organization.usage.UsageWebSearchCallsResponse$Data$Result$OrganizationUsageWebSearchesResult r]
   (cond-> {:num-model-requests (.numModelRequests r) :num-requests (.numRequests r)}
     (.isPresent (.apiKeyId r)) (assoc :api-key-id (impl/opt-get (.apiKeyId r)))
-    (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (.asString ^com.openai.core.Enum (impl/opt-get (.apiSource r)))))
+    (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (str (impl/opt-get (.apiSource r)))) )
     (.isPresent (.contextLevel r)) (assoc :context-level (impl/opt-get (.contextLevel r)))
     (.isPresent (.model r)) (assoc :model (impl/opt-get (.model r)))
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-web-search-calls-bucket->map [^com.openai.models.admin.organization.usage.UsageWebSearchCallsResponse$Data bucket]
   {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageWebSearchCallsResponse$Data$Result r] (usage-web-search-calls-result->map (.asOrganizationUsageWebSearches r))) (.results bucket))})
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageWebSearchCallsResponse$Data$Result r]
+                    (if (.isOrganizationUsageCompletions r)
+                      (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
+                      (usage-web-search-calls-result->map (.asOrganizationUsageWebSearches r))))
+                  (.results bucket))})
 (defn usage-web-search-calls [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
