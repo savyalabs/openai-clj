@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-05
+
+### Added
+
+- Support organization profile, API-key settings, and service-tier settings.
+- Support completion-window usage reporting across all organization usage APIs.
+- Support custom-endpoint external-storage providers in configurations and audit logs.
+- Support Responses storage routing in stable and beta APIs.
+- Support beta Agents history stores, memory stores, and memory-store notes.
+- Support beta Agent history and memory tools.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 4.119.0.
+
 ## [0.56.0] - 2026-12-04
 
 ### Added

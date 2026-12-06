@@ -1989,6 +1989,11 @@
     (is (= "omni-moderation-latest" (-> p .moderation opt .model)))
     (is (= "low" (-> p .text opt .verbosity opt str)))))
 
+(deftest translates-response-storage-routing
+  (let [p (params {:model "gpt-5.2" :input "hi"
+                   :storage-routing {:routing-key "eu-primary"}})]
+    (is (= "eu-primary" (-> p .storageRouting opt .routingKey opt)))))
+
 (def ->embedding-params #'openai/->embedding-params)
 (def embedding-response->map #'openai/embedding-response->map)
 

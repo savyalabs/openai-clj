@@ -128,6 +128,11 @@
     (is (= "resp_123"
            (-> p .backgroundOptions impl/opt-get .continuationId impl/opt-get)))))
 
+(deftest translates-beta-response-storage-routing
+  (let [p (#'responses/->params {:model "gpt-beta" :input "hello"
+                                 :storage-routing {:routing-key "eu-primary"}})]
+    (is (= "eu-primary" (-> p .storageRouting impl/opt-get .routingKey impl/opt-get)))))
+
 (deftest beta-responses-input-prompt-cache-breakpoint-ttl
   (let [p (#'responses/->params
            {:model "gpt-beta"

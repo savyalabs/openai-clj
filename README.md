@@ -17,18 +17,21 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "0.56.0"}
+net.clojars.savya/openai-clj {:mvn/version "0.57.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "0.56.0"]
+[net.clojars.savya/openai-clj "0.57.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 4.117.0](https://github.com/openai/openai-java/releases/tag/v4.117.0).
+Tracks [`com.openai/openai-java` 4.119.0](https://github.com/openai/openai-java/releases/tag/v4.119.0).
+
+This release includes beta Agents history stores, memory stores, memory-store
+notes, and history/memory tools.
 
 ## SDK helper wrappers
 
@@ -295,7 +298,11 @@ turns against an agent, subagents spawned within a session, sandboxed
          '[openai.beta.agents.environments.files :as env-files]
          '[openai.beta.agents.environments.templates :as env-templates]
          '[openai.beta.agents.vaults :as vaults]
-         '[openai.beta.agents.vaults.credentials :as credentials])
+         '[openai.beta.agents.vaults.credentials :as credentials]
+         '[openai.beta.agents.history-stores :as history-stores]
+         '[openai.beta.agents.history-stores.sessions :as history-sessions]
+         '[openai.beta.agents.memory-stores :as memory-stores]
+         '[openai.beta.agents.memory-stores.notes :as memory-notes])
 
 ;; Agents: create, retrieve, update, delete, list
 (agents/create client {:model "gpt-5.1" :name "researcher"})
@@ -350,6 +357,17 @@ turns against an agent, subagents spawned within a session, sandboxed
 (credentials/create-credential client "vault_..." {:name "github-env"
                                                      :auth {:type :environment-variable
                                                             :name "GITHUB_TOKEN"}})
+
+;; History stores and their sessions
+(history-stores/create client {:name "conversation-history"})
+(history-stores/list client {:limit 20})
+(history-sessions/list client "history_..." {:limit 20})
+
+;; Memory stores and revisioned notes
+(memory-stores/create client {:name "research-memory"})
+(memory-notes/create client "memory_..." {:path "/facts" :content "Use primary sources."})
+(memory-notes/update client "memory_..." "note_..."
+                     {:content "Use authoritative sources." :expected-revision 1})
 ```
 
 Requests use kebab-case maps; responses are Clojure maps, and list operations
@@ -518,8 +536,10 @@ helpers. `openai.live` contains WebRTC session creation and lifecycle helpers.
 `openai.beta.agents` and its `sessions`, `sessions.turns`, `sessions.items`,
 `sessions.events`, `sessions.artifacts`, `sessions.subagents` (and its nested
 `items`/`turns`/`turns.items`), `environments` (and its nested `files` and
-`templates`), and `vaults` (and its nested `credentials`) sub-namespaces cover
-the beta multi-agent orchestration platform - see "Beta Agents API" above.
+`templates`), `vaults` (and its nested `credentials`), `history-stores` (and
+its nested `sessions`), and `memory-stores` (and its nested `notes`)
+sub-namespaces cover the beta multi-agent orchestration platform - see "Beta
+Agents API" above.
 `openai.content-provenance-checks` contains Content Provenance Checks.
 `openai.admin` includes organization external-storage configuration, external-key
 create/retrieve/list/delete/validation, workload-identity-provider CRUD/list, and
