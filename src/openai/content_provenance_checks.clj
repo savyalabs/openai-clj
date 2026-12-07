@@ -35,7 +35,7 @@
     (.build b)))
 
 (defn- response->map [^ContentProvenanceCheck response]
-  {:created-at (.createdAt response)
+  {:created-at (impl/opt-get (.createdAt response))
    :valid? (.isValid response)})
 
 (defn create [^OpenAIClient client req]

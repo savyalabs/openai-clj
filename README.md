@@ -17,21 +17,38 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "0.57.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.0.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "0.57.0"]
+[net.clojars.savya/openai-clj "1.0.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 4.119.0](https://github.com/openai/openai-java/releases/tag/v4.119.0).
+Tracks [`com.openai/openai-java` 5.0.0](https://github.com/openai/openai-java/releases/tag/v5.0.0).
+
+Versioning: from 1.0.0 on, breaking changes (including removals forced by
+upstream SDK major versions) bump the major version, new SDK surface bumps the
+minor version, and fixes bump the patch version. The library version is
+independent of the openai-java version.
 
 This release includes beta Agents history stores, memory stores, memory-store
-notes, and history/memory tools.
+notes, and history/memory tools. Image edits accept `:moderation`, and beta
+agent sessions accept `:access-programs {:cyber ...}` on create and update.
+
+### Upgrading to 1.0.0
+
+- `openai.videos` and `openai.evals` are removed. openai-java 5 removed the
+  Videos and Evals APIs. The Evals API shut down on 2026-11-30, and Videos has
+  no replacement.
+- `openai.beta.responses/delete-response` returns `{:id ... :deleted ...}`
+  instead of `nil`, because the SDK delete call now returns a body.
+- In fine-tuning grader run results, `:token-usage` is a map of token counts
+  when the API returns an object, and a number when the API returns a number.
+- No model keyword aliases were removed.
 
 ## SDK helper wrappers
 
@@ -100,10 +117,9 @@ provider-specific extensions outside the OpenAI protocol.
 - [Images and Audio](doc/images-and-audio.md)
 - [Vector Stores](doc/vector-stores.md)
 - [Fine-tuning](doc/fine-tuning.md)
-- [Evals](doc/evals.md)
 - [Admin](doc/admin.md)
 - [Webhooks](doc/webhooks.md)
-- [Skills, Videos, Containers, Uploads and Conversations](doc/additional-apis.md)
+- [Skills, Containers, Uploads and Conversations](doc/additional-apis.md)
 - [Azure OpenAI](doc/azure.md)
 - [Responses and Errors](doc/responses-and-errors.md)
 - [Migrating from wkok/openai-clojure](doc/migrating.md)
@@ -442,9 +458,7 @@ accept kebab-case request maps. Realtime WebSockets take a transport config map.
          '[openai.containers :as containers]
          '[openai.conversations :as conversations]
          '[openai.fine-tuning :as fine-tuning]
-         '[openai.evals :as evals]
          '[openai.skills :as skills]
-         '[openai.videos :as videos]
          '[openai.chatkit :as chatkit]
          '[openai.beta.responses :as beta-responses]
          '[openai.beta.agents :as agents]
@@ -479,10 +493,7 @@ accept kebab-case request maps. Realtime WebSockets take a transport config map.
 (conversations/create client {:items [{:role :user :content "Hello"}]})
 (fine-tuning/create-job client {:model "gpt-4.1-mini"
                                 :training-file "file_..."})
-(evals/list client {:limit 20})
 (skills/list client {:limit 20})
-(videos/create client {:model "sora-2" :prompt "Ocean sunrise"
-                       :size "1280x720" :seconds "8"})
 (chatkit/create-session client {:workflow {:id "wf_123"} :user "user_42"})
 (beta-responses/create-response client {:model "gpt-5" :input "Hello"})
 (agents/create client {:model "gpt-5.1" :name "researcher"})

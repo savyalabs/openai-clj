@@ -4,7 +4,6 @@
 - `openai.containers`: container and file CRUD/content.
 - `openai.conversations`: conversation and item CRUD.
 - `openai.skills`: skills, versions, and content downloads.
-- `openai.videos`: generation, remix, edit, extend, download, and characters.
 - `openai.moderations`: content moderation.
 - `openai.safety`: retrieve safety alerts.
 - `openai.completions`: legacy text completions.

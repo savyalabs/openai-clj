@@ -85,9 +85,9 @@
       (.build)))
 
 (defn- vault->map [^Vault vault]
-  (cond-> {:id (.id vault)
-           :created-at (.createdAt vault)
-           :metadata (impl/sdk-object->clj (.metadata vault))}
+  (cond-> {:id (impl/opt-get (.id vault))
+           :created-at (impl/opt-get (.createdAt vault))
+           :metadata (impl/sdk-object->clj (impl/opt-get (.metadata vault)))}
     (.isPresent (.name vault)) (assoc :name (impl/opt-get (.name vault)))))
 
 (defn create-vault
@@ -129,5 +129,5 @@
   (impl/with-api-errors
     (let [response (.delete (vault-service client)
                             (->vault-delete-params vault-id))]
-      {:id (.id response)
-       :deleted (.deleted response)})))
+      {:id (impl/opt-get (.id response))
+       :deleted (impl/opt-get (.deleted response))})))

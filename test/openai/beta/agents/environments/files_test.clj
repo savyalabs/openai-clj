@@ -98,9 +98,9 @@
               {:type :file-id :file-id "file_123" :path "/workspace/input.txt"})
       (let [body (-> ^FileCreateParams @captured .hostedEnvironmentFileParam .get)]
         (is (.isFileId ^HostedEnvironmentFileParam body))
-        (is (= "file_123" (-> ^HostedEnvironmentFileParam body .asFileId .fileId)))
+        (is (= "file_123" (-> ^HostedEnvironmentFileParam body .asFileId .fileId openai.impl/opt-get)))
         (is (= "/workspace/input.txt"
-               (-> ^HostedEnvironmentFileParam body .asFileId .path)))))
+               (-> ^HostedEnvironmentFileParam body .asFileId .path openai.impl/opt-get)))))
     (is false "openai.beta.agents.environments.files/create is not implemented")))
 
 (deftest lists-environment-files

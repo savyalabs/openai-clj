@@ -101,7 +101,7 @@
                                             :event-types event-types})
         update (#'webhooks/->update-params "we_123" {:event-types event-types})]
     (is (= ["health.alert.triggered" "health.alert.resolved"]
-           (mapv #(.asString %) (.eventTypes ^WebhookCreateParams create))))
+           (mapv #(.asString %) (opt (.eventTypes ^WebhookCreateParams create)))))
     (is (= ["health.alert.triggered" "health.alert.resolved"]
            (mapv #(.asString %) (opt (.eventTypes ^WebhookUpdateParams update)))))))
 
@@ -111,10 +111,10 @@
         update (#'webhooks/->update-params "we_123" {:event-types [:agent.session.created]})
         test (#'webhooks/->test-params "we_123" {:event-type :agent.session.created})]
     (is (= ["agent.session.created"]
-           (mapv #(.asString %) (.eventTypes ^WebhookCreateParams create))))
+           (mapv #(.asString %) (opt (.eventTypes ^WebhookCreateParams create)))))
     (is (= ["agent.session.created"]
            (mapv #(.asString %) (opt (.eventTypes ^WebhookUpdateParams update)))))
-    (is (= "agent.session.created" (.asString (.eventType ^WebhookTestParams test))))))
+    (is (= "agent.session.created" (.asString (opt (.eventType ^WebhookTestParams test)))))))
 
 (deftest webhook-agent-environment-event-types
   (let [event-types [:agent.environment.ready :agent.environment.failed]
@@ -124,11 +124,11 @@
         test-ready (#'webhooks/->test-params "we_123" {:event-type :agent.environment.ready})
         test-failed (#'webhooks/->test-params "we_123" {:event-type :agent.environment.failed})]
     (is (= ["agent.environment.ready" "agent.environment.failed"]
-           (mapv #(.asString %) (.eventTypes ^WebhookCreateParams create))))
+           (mapv #(.asString %) (opt (.eventTypes ^WebhookCreateParams create)))))
     (is (= ["agent.environment.ready" "agent.environment.failed"]
            (mapv #(.asString %) (opt (.eventTypes ^WebhookUpdateParams update)))))
-    (is (= "agent.environment.ready" (.asString (.eventType ^WebhookTestParams test-ready))))
-    (is (= "agent.environment.failed" (.asString (.eventType ^WebhookTestParams test-failed))))))
+    (is (= "agent.environment.ready" (.asString (opt (.eventType ^WebhookTestParams test-ready)))))
+    (is (= "agent.environment.failed" (.asString (opt (.eventType ^WebhookTestParams test-failed)))))))
 
 (deftest webhook-agent-environment-expired-suspended-event-types
   (let [event-types [:agent.environment.expired :agent.environment.suspended]
@@ -138,13 +138,13 @@
         expired (#'webhooks/->test-params "we_123" {:event-type :agent.environment.expired})
         suspended (#'webhooks/->test-params "we_123" {:event-type :agent.environment.suspended})]
     (is (= ["agent.environment.expired" "agent.environment.suspended"]
-           (mapv #(.asString %) (.eventTypes ^WebhookCreateParams create))))
+           (mapv #(.asString %) (opt (.eventTypes ^WebhookCreateParams create)))))
     (is (= ["agent.environment.expired" "agent.environment.suspended"]
            (mapv #(.asString %) (opt (.eventTypes ^WebhookUpdateParams update)))))
     (is (= "agent.environment.expired"
-           (.asString (.eventType ^WebhookTestParams expired))))
+           (.asString (opt (.eventType ^WebhookTestParams expired)))))
     (is (= "agent.environment.suspended"
-           (.asString (.eventType ^WebhookTestParams suspended))))))
+           (.asString (opt (.eventType ^WebhookTestParams suspended)))))))
 
 (deftest converts-agent-session-unwrapped-webhook-events
   (let [created (impl/sdk-input-object

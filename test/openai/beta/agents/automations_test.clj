@@ -111,10 +111,10 @@
                                         {:type :once :name "once" :run-at 42
                                          :target {:type :existing-session :session-id "sess_1" :instructions "Run."}}))]
     (is (.isPeriodic periodic))
-    (is (= "0 9 * * *" (.expression (.asPeriodic periodic))))
-    (is (= "sess_1" (.sessionId (.asExistingSession (.target (.asPeriodic periodic))))))
+    (is (= "0 9 * * *" (openai.impl/opt-get (.expression (.asPeriodic periodic)))))
+    (is (= "sess_1" (openai.impl/opt-get (.sessionId (.asExistingSession (openai.impl/opt-get (.target (.asPeriodic periodic))))))))
     (is (.isOnce once))
-    (is (= 42 (.runAt (.asOnce once))))))
+    (is (= 42 (openai.impl/opt-get (.runAt (.asOnce once)))))))
 
 (deftest automation-operations-build-params
   (let [update (#'automations/->update-params "auto_1" {:expression "0 * * * *" :run-at 9})
@@ -143,8 +143,8 @@
                                      (create [p] (reset! captured p) (periodic-automation "auto_1")))]
     (is (= periodic-map (automations/create (client-for service) periodic-request)))
     (let [schedule (.automationScheduleParam @captured)]
-      (is (= "0 9 * * *" (.expression (.asPeriodic schedule))))
-      (is (= "sess_1" (.sessionId (.asExistingSession (.target (.asPeriodic schedule)))))))))
+      (is (= "0 9 * * *" (openai.impl/opt-get (.expression (.asPeriodic schedule)))))
+      (is (= "sess_1" (openai.impl/opt-get (.sessionId (.asExistingSession (openai.impl/opt-get (.target (.asPeriodic schedule)))))))))))
 
 (deftest retrieve
   (let [captured (atom nil) service (proxy [AutomationService] []
@@ -164,7 +164,7 @@
     (is (= "0 * * * *" (.get (.expression @captured))))
     (is (= {:team "platform"} (json-value->clj (.get (.metadata @captured)))))
     (is (= "hourly" (.get (.name @captured)))) (is (= 1700003600 (.get (.runAt @captured))))
-    (is (= "sess_2" (.sessionId (.asExistingSession (.get (.target @captured))))))
+    (is (= "sess_2" (openai.impl/opt-get (.sessionId (.asExistingSession (.get (.target @captured)))))))
     (is (= "Pacific/Honolulu" (.get (.timezone @captured))))))
 
 (deftest list

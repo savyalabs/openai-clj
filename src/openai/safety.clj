@@ -16,13 +16,13 @@
   (-> (AlertRetrieveParams/builder) (.id alert-id) (.build)))
 
 (defn- alert->map [^SafetyAlert alert]
-  (cond-> {:id (.id alert)
-           :created-at (.createdAt alert)
-           :error-type (impl/->keyword (.asString ^SafetyAlert$ErrorType (.errorType alert)))
-           :model (.model alert)
-           :request-id (.requestId alert)
-           :request-paused (.requestPaused alert)
-           :response-id (.responseId alert)}
+  (cond-> {:id (impl/opt-get (.id alert))
+           :created-at (impl/opt-get (.createdAt alert))
+           :error-type (impl/->keyword (.asString ^SafetyAlert$ErrorType (impl/opt-get (.errorType alert))))
+           :model (impl/opt-get (.model alert))
+           :request-id (impl/opt-get (.requestId alert))
+           :request-paused (impl/opt-get (.requestPaused alert))
+           :response-id (impl/opt-get (.responseId alert))}
     (.isPresent (.reason alert)) (assoc :reason (impl/opt-get (.reason alert)))))
 
 (defn retrieve [^OpenAIClient client ^String alert-id]
@@ -36,12 +36,12 @@
   (-> (CaseRetrieveParams/builder) (.id case-id) (.build)))
 
 (defn- safety-case->map [^SafetyCase safety-case]
-  (cond-> {:id (.id safety-case)
-           :created-at (.createdAt safety-case)
-           :entity-identifier (.entityIdentifier safety-case)
+  (cond-> {:id (impl/opt-get (.id safety-case))
+           :created-at (impl/opt-get (.createdAt safety-case))
+           :entity-identifier (impl/opt-get (.entityIdentifier safety-case))
            :notice {:type (impl/->keyword
                            (.asString ^SafetyCase$Notice$Type
-                                      (.type (.notice safety-case))))}}
+                                      (.typeOrThrow (.noticeOrThrow safety-case))))}}
     (.isPresent (.reason safety-case))
     (assoc :reason (impl/opt-get (.reason safety-case)))))
 

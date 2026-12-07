@@ -98,8 +98,8 @@
       (.build)))
 
 (defn- live-response->map [^LiveCreateResponse response]
-  {:session {:id (-> response .session .id)}
-   :transport {:sdp (-> response .transport .sdp)}})
+  {:session {:id (-> response .sessionOrThrow .idOrThrow)}
+   :transport {:sdp (-> response .transportOrThrow .sdpOrThrow)}})
 
 (defn live-create
   "Create a WebRTC Live session from a session config and SDP offer."
@@ -210,8 +210,8 @@
     (.build b)))
 
 (defn- fork-response->map [^SessionForkResponse response]
-  {:session {:id (-> response .session .id)}
-   :transport {:sdp (-> response .transport .sdp)}})
+  {:session {:id (-> response .sessionOrThrow .idOrThrow)}
+   :transport {:sdp (-> response .transportOrThrow .sdpOrThrow)}})
 
 (defn session-fork
   "Fork a stored Live session onto a new WebRTC connection."

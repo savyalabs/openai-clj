@@ -27,7 +27,7 @@
         listed (#'stores/->list-params {:page "next" :limit 2})
         deleted (#'stores/->delete-params "hs_123")]
     (is (= "Transcript" (.get (.name create))))
-    (is (= "research" (.convert (get (._additionalProperties (.get (.metadata create))) "team") String)))
+    (is (= "research" (.convert (get (._allProperties (.get (.metadata create))) "team") String)))
     (is (= "hs_123" (.get (.storeId retrieve))))
     (is (= "hs_123" (.get (.storeId update))))
     (is (= "Renamed" (.get (.name update))))

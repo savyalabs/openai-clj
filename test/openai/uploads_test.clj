@@ -14,10 +14,10 @@
   (let [^UploadCreateParams p (#'uploads/->create-params
                                {:filename "data.jsonl" :bytes 12
                                 :mime-type "application/jsonl" :purpose :fine-tune})]
-    (is (= "data.jsonl" (.filename p)))
-    (is (= 12 (.bytes p)))
-    (is (= "application/jsonl" (.mimeType p)))
-    (is (= "fine_tune" (.asString (.purpose p))))))
+    (is (= "data.jsonl" (opt (.filename p))))
+    (is (= 12 (opt (.bytes p))))
+    (is (= "application/jsonl" (opt (.mimeType p))))
+    (is (= "fine_tune" (.asString (opt (.purpose p)))))))
 
 (deftest converts-upload-response
   (let [upload (-> (Upload/builder)
@@ -39,4 +39,4 @@
   (let [^UploadCompleteParams p
         (#'uploads/->complete-params "upload_1" {:part-ids ["part_1" "part_2"]})]
     (is (= "upload_1" (opt (.uploadId p))))
-    (is (= ["part_1" "part_2"] (.partIds p)))))
+    (is (= ["part_1" "part_2"] (opt (.partIds p))))))

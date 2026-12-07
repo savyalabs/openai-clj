@@ -154,13 +154,13 @@
     (.build b)))
 
 (defn- segment->map [^TranscriptionSegment x]
-  {:id (.id x) :avg-logprob (.avgLogprob x) :compression-ratio (.compressionRatio x)
-   :end (.end x) :no-speech-prob (.noSpeechProb x) :seek (.seek x)
-   :start (.start x) :temperature (.temperature x) :text (.text x)
-   :tokens (vec (.tokens x))})
+  {:id (impl/opt-get (.id x)) :avg-logprob (impl/opt-get (.avgLogprob x)) :compression-ratio (impl/opt-get (.compressionRatio x))
+   :end (impl/opt-get (.end x)) :no-speech-prob (impl/opt-get (.noSpeechProb x)) :seek (impl/opt-get (.seek x))
+   :start (impl/opt-get (.start x)) :temperature (impl/opt-get (.temperature x)) :text (impl/opt-get (.text x))
+   :tokens (vec (impl/opt-get (.tokens x)))})
 
 (defn- word->map [^TranscriptionWord x]
-  {:end (.end x) :start (.start x) :word (.word x)})
+  {:end (impl/opt-get (.end x)) :start (impl/opt-get (.start x)) :word (impl/opt-get (.word x))})
 
 (defn- logprob->map [^Transcription$Logprob x]
   (cond-> {}
@@ -171,25 +171,25 @@
 (defn- usage->map [^Transcription$Usage x]
   (cond
     (.isTokens x) (let [^Transcription$Usage$Tokens u (.asTokens x)]
-                    {:input-tokens (.inputTokens u) :output-tokens (.outputTokens u)
-                     :total-tokens (.totalTokens u)})
-    (.isDuration x) {:seconds (.seconds ^Transcription$Usage$Duration (.asDuration x))}))
+                    {:input-tokens (impl/opt-get (.inputTokens u)) :output-tokens (impl/opt-get (.outputTokens u))
+                     :total-tokens (impl/opt-get (.totalTokens u))})
+    (.isDuration x) {:seconds (impl/opt-get (.seconds ^Transcription$Usage$Duration (.asDuration x)))}))
 
 (defn- transcription-response->map [^TranscriptionCreateResponse response]
   (cond
     (.isTranscription response)
     (let [^Transcription x (.asTranscription response)]
-      (cond-> {:text (.text x)}
+      (cond-> {:text (impl/opt-get (.text x))}
         (.isPresent (.logprobs x)) (assoc :logprobs (mapv logprob->map (impl/opt-get (.logprobs x))))
         (.isPresent (.usage x)) (assoc :usage (usage->map (impl/opt-get (.usage x))))))
 
     (.isVerbose response)
     (let [^TranscriptionVerbose x (.asVerbose response)]
-      (cond-> {:text (.text x) :language (.language x) :duration (.duration x)}
+      (cond-> {:text (impl/opt-get (.text x)) :language (impl/opt-get (.language x)) :duration (impl/opt-get (.duration x))}
         (.isPresent (.segments x)) (assoc :segments (mapv segment->map (impl/opt-get (.segments x))))
         (.isPresent (.words x)) (assoc :words (mapv word->map (impl/opt-get (.words x))))
-        (.isPresent (.usage x)) (assoc :usage {:seconds (.seconds ^TranscriptionVerbose$Usage
-                                                                  (impl/opt-get (.usage x)))})))
+        (.isPresent (.usage x)) (assoc :usage {:seconds (impl/opt-get (.seconds ^TranscriptionVerbose$Usage
+                                                                                  (impl/opt-get (.usage x))))})))
 
     :else (throw (ex-info "Unsupported transcription response variant"
                           {:openai/error :unsupported-response-variant}))))
@@ -208,9 +208,9 @@
 
 (defn- translation-response->map [^TranslationCreateResponse response]
   (if (.isTranslation response)
-    {:text (.text ^Translation (.asTranslation response))}
+    {:text (impl/opt-get (.text ^Translation (.asTranslation response)))}
     (let [^TranslationVerbose x (.asVerbose response)]
-      (cond-> {:text (.text x) :language (.language x) :duration (.duration x)}
+      (cond-> {:text (impl/opt-get (.text x)) :language (impl/opt-get (.language x)) :duration (impl/opt-get (.duration x))}
         (.isPresent (.segments x)) (assoc :segments (mapv segment->map (impl/opt-get (.segments x))))))))
 
 (defn- invalid-voice-variant! [type]
@@ -247,9 +247,9 @@
     (.build b)))
 
 (defn- voice->map [^Voice voice]
-  (cond-> {:id (.id voice) :created-at (.createdAt voice) :name (.name voice)
+  (cond-> {:id (impl/opt-get (.id voice)) :created-at (impl/opt-get (.createdAt voice)) :name (impl/opt-get (.name voice))
            :object (impl/json-value->clj (._object_ voice))
-           :type (impl/->keyword (.asString (.type voice)))}
+           :type (impl/->keyword (.asString (.typeOrThrow voice)))}
     (.isPresent (.prompt voice)) (assoc :prompt (impl/opt-get (.prompt voice)))))
 
 (defn- ->voice-consent-params ^VoiceConsentCreateParams
@@ -284,29 +284,29 @@
     (.build b)))
 
 (defn- voice-consent->map [^VoiceConsent consent]
-  {:id (.id consent) :created-at (.createdAt consent) :language (.language consent)
-   :name (.name consent) :object (impl/json-value->clj (._object_ consent))})
+  {:id (impl/opt-get (.id consent)) :created-at (impl/opt-get (.createdAt consent)) :language (impl/opt-get (.language consent))
+   :name (impl/opt-get (.name consent)) :object (impl/json-value->clj (._object_ consent))})
 
 (defn- voice-deleted->map [^VoiceDeleted deleted]
-  {:id (.id deleted) :deleted (.deleted deleted)
+  {:id (impl/opt-get (.id deleted)) :deleted (impl/opt-get (.deleted deleted))
    :object (impl/json-value->clj (._object_ deleted))})
 
 (defn- voice-consent-deleted->map [^VoiceConsentDeleted deleted]
-  {:id (.id deleted) :deleted (.deleted deleted)
+  {:id (impl/opt-get (.id deleted)) :deleted (impl/opt-get (.deleted deleted))
    :object (impl/json-value->clj (._object_ deleted))})
 
 (defn- transcription-event->map [^TranscriptionStreamEvent event]
   (cond
     (.isTranscriptTextDelta event)
     (let [^TranscriptionTextDeltaEvent x (.asTranscriptTextDelta event)]
-      (cond-> {:type :text-delta :delta (.delta x)}
+      (cond-> {:type :text-delta :delta (impl/opt-get (.delta x))}
         (.isPresent (.segmentId x)) (assoc :segment-id (impl/opt-get (.segmentId x)))))
     (.isTranscriptTextDone event)
-    {:type :text-done :text (.text ^TranscriptionTextDoneEvent (.asTranscriptTextDone event))}
+    {:type :text-done :text (impl/opt-get (.text ^TranscriptionTextDoneEvent (.asTranscriptTextDone event)))}
     (.isTranscriptTextSegment event)
     (let [^TranscriptionTextSegmentEvent x (.asTranscriptTextSegment event)]
-      {:type :text-segment :id (.id x) :start (.start x) :end (.end x)
-       :speaker (.speaker x) :text (.text x)})))
+      {:type :text-segment :id (impl/opt-get (.id x)) :start (impl/opt-get (.start x)) :end (impl/opt-get (.end x))
+       :speaker (impl/opt-get (.speaker x)) :text (impl/opt-get (.text x))})))
 
 (defn create-speech
   "Create speech audio and return it as a byte array."

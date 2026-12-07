@@ -233,7 +233,9 @@
     (.close ^OpenAIClient c)))
 
 (defn- client-options ^com.openai.core.ClientOptions [^OpenAIClient c]
-  (com.openai.client.OpenAIClientImpl/access$getClientOptions$p c))
+  (let [f (doto (.getDeclaredField (class c) "clientOptions")
+            (.setAccessible true))]
+    (.get f c)))
 
 (defn- private-field [obj field]
   (let [f (doto (.getDeclaredField (class obj) field)
@@ -350,7 +352,7 @@
                                        :prompt-cache-breakpoint {:ttl :12h}}
                                       {:type :file :file-id "file_123"
                                        :prompt-cache-breakpoint {:ttl :30m}}]}]})
-        content (-> p .input opt .asResponse first .asEasyInputMessage .content .asResponseInputMessageContentList)]
+        content (-> p .input opt .asResponse first .asEasyInputMessage .content opt .asResponseInputMessageContentList)]
     (is (= "30m" (-> content first .asInputText .promptCacheBreakpoint opt .ttl opt .asString)))
     (is (= "12h" (-> content second .asInputImage .promptCacheBreakpoint opt .ttl opt .asString)))
     (is (= "30m" (-> content (nth 2) .asInputFile .promptCacheBreakpoint opt .ttl opt .asString)))))
@@ -367,12 +369,14 @@
            (mapv #(-> ^ResponseInputItem %
                       .asEasyInputMessage
                       .role
+                      opt
                       .asString)
                  items)))
     (is (= ["sys" "dev" "hi" "there"]
            (mapv #(-> ^ResponseInputItem %
                       .asEasyInputMessage
                       .content
+                      opt
                       .asTextInput)
                  items)))))
 
@@ -459,7 +463,7 @@
   (let [p (params {:model "gpt-5.2"
                    :input "hi"
                    :metadata {:foo "bar" "baz" "quux"}})
-        props (._additionalProperties (opt (.metadata p)))]
+        props (._allProperties (opt (.metadata p)))]
     (is (= "bar" (.asStringOrThrow (get props "foo"))))
     (is (= "quux" (.asStringOrThrow (get props "baz"))))))
 
@@ -476,7 +480,7 @@
                         :messages [{:role :user
                                     :content [{:type :text :text "hi"
                                                :prompt-cache-breakpoint {:ttl :12h}}]}]})
-        part (-> p .messages first .asUser .content .asArrayOfContentParts first .asText)]
+        part (-> p .messages opt first .asUser .content opt .asArrayOfContentParts first .asText)]
     (is (= "12h" (-> part .promptCacheBreakpoint opt .ttl opt .asString)))))
 
 (deftest gpt-6-1-terra-model-passes-through
@@ -484,7 +488,7 @@
         chat (chat-params {:model "gpt-6.1-terra"
                            :messages [{:role :user :content "hi"}]})]
     (is (= "gpt-6.1-terra" (.asString (opt (.model response)))))
-    (is (= "gpt-6.1-terra" (.asString (.model chat))))))
+    (is (= "gpt-6.1-terra" (.asString (opt (.model chat)))))))
 
 (deftest gpt-6-rosalind-model-passes-through
   (let [response (params {:model "gpt-6-rosalind" :input "hi"})]
@@ -541,9 +545,9 @@
                                            :required ["location"]}}]})
           t (first (opt (.tools p)))
           f (.asFunction t)
-          props (._additionalProperties (opt (.parameters f)))]
+          props (._allProperties (opt (.parameters f)))]
       (is (.isFunction t))
-      (is (= "get_weather" (.name f)))
+      (is (= "get_weather" (opt (.name f))))
       (is (= "Get the weather" (opt (.description f))))
       (is (true? (opt (.strict f))))
       (is (= "object" (.asStringOrThrow (get props "type"))))
@@ -575,9 +579,9 @@
                                                   :ranking-options {:ranker "auto"
                                                                     :score-threshold 0.5}}]}))))]
       (is (.isFileSearch t))
-      (is (= ["vs_1"] (vec (.vectorStoreIds (.asFileSearch t)))))
+      (is (= ["vs_1"] (vec (opt (.vectorStoreIds (.asFileSearch t))))))
       (is (= 5 (opt (.maxNumResults (.asFileSearch t)))))
-      (is (= "kind" (.key (.asComparisonFilter (opt (.filters (.asFileSearch t)))))))
+      (is (= "kind" (opt (.key (.asComparisonFilter (opt (.filters (.asFileSearch t))))))))
       (is (= "auto" (.asString (opt (.ranker (opt (.rankingOptions (.asFileSearch t))))))))
       (is (= 0.5 (opt (.scoreThreshold (opt (.rankingOptions (.asFileSearch t)))))))))
   (testing "mcp tool"
@@ -591,11 +595,11 @@
                                                   :headers {"X-Test" "1"}}]}))))
           m (.asMcp t)]
       (is (.isMcp t))
-      (is (= "docs" (.serverLabel m)))
+      (is (= "docs" (opt (.serverLabel m))))
       (is (= "https://mcp.example.test" (opt (.serverUrl m))))
       (is (= ["search"] (vec (.asMcp (opt (.allowedTools m))))))
       (is (= "never" (.asString (.asMcpToolApprovalSetting (opt (.requireApproval m))))))
-      (is (= "1" (.asStringOrThrow (get (._additionalProperties (opt (.headers m))) "X-Test"))))))
+      (is (= "1" (.asStringOrThrow (get (._allProperties (opt (.headers m))) "X-Test"))))))
   (testing "rejects an explicitly empty MCP allow-list"
     (is (= {:openai/error :empty-allow-list :option :allowed-tools}
            (ex-data-for #(params {:model "gpt-5.2"
@@ -608,13 +612,13 @@
                                          :input "hi"
                                          :tools [{:type :code-interpreter}]}))))]
       (is (.isCodeInterpreter t))
-      (is (.isCodeInterpreterToolAuto (.container (.asCodeInterpreter t))))))
+      (is (.isCodeInterpreterToolAuto (opt (.container (.asCodeInterpreter t)))))))
   (testing "code interpreter accepts container id"
     (let [t (first (opt (.tools (params {:model "gpt-5.2"
                                          :input "hi"
                                          :tools [{:type :code-interpreter
                                                   :container "cntr_123"}]}))))]
-      (is (= "cntr_123" (.asString (.container (.asCodeInterpreter t)))))))
+      (is (= "cntr_123" (.asString (opt (.container (.asCodeInterpreter t))))))))
   (testing "programmatic tool calling"
     (let [t (first (opt (.tools (params {:model "gpt-5.6-sol"
                                          :input "hi"
@@ -666,7 +670,7 @@
                                                   :format :text}]}))))
           custom (.asCustom t)]
       (is (.isCustom t))
-      (is (= "lint" (.name custom)))
+      (is (= "lint" (opt (.name custom))))
       (is (= "Run lint" (opt (.description custom))))
       (is (.isText (opt (.format custom))))))
   (testing "tool search"
@@ -719,7 +723,7 @@
                                    :tool-choice {:type :function
                                                  :name "get_weather"}})))]
     (is (.isFunction tc))
-    (is (= "get_weather" (.name (.asFunction tc)))))
+    (is (= "get_weather" (opt (.name (.asFunction tc))))))
   (let [tc (opt (.toolChoice (params {:model "gpt-5.6-sol" :input "hi"
                                       :tool-choice {:type :programmatic-tool-calling}})))]
     (is (.isSpecificProgrammaticToolCallingParam tc))))
@@ -742,11 +746,11 @@
         prompt (opt (.prompt p))
         variables (opt (.variables prompt))
         context (first (opt (.contextManagement p)))]
-    (is (= "pmpt_weather" (.id prompt)))
+    (is (= "pmpt_weather" (opt (.id prompt))))
     (is (= "2" (opt (.version prompt))))
     (is (= "Denver"
-           (.asStringOrThrow (get (._additionalProperties variables) "city"))))
-    (is (= "compaction" (.type context)))
+           (.asStringOrThrow (get (._allProperties variables) "city"))))
+    (is (= "compaction" (opt (.type context))))
     (is (= 1000 (opt (.compactThreshold context))))
     (is (= "24h" (.asString (opt (.promptCacheRetention p)))))))
 
@@ -760,11 +764,11 @@
                                           :properties {:answer {:type "string"}}
                                           :required ["answer"]}}})
         cfg (-> p .text opt .format opt .asJsonSchema)
-        props (._additionalProperties (.schema cfg))
+        props (._allProperties (opt (.schema cfg)))
         answer-props (-> (get props "properties")
                          (.convert java.util.Map)
                          (get "answer"))]
-    (is (= "answer" (.name cfg)))
+    (is (= "answer" (opt (.name cfg))))
     (is (= "Structured answer" (opt (.description cfg))))
     (is (true? (opt (.strict cfg))))
     (is (= "object" (.asStringOrThrow (get props "type"))))
@@ -852,7 +856,7 @@
     (is (false? (opt (.parallelToolCalls p))))
     (is (= "low" (-> p .reasoning opt .effort opt .asString)))
     (is (.isWebSearch (first (opt (.tools p)))))
-    (is (= "get_weather" (.name (.asFunction (opt (.toolChoice p))))))
+    (is (= "get_weather" (opt (.name (.asFunction (opt (.toolChoice p)))))))
     (is (= "auto" (.asString (opt (.truncation p)))))
     (is (.isEasyInputMessage item))))
 
@@ -888,14 +892,14 @@
           fco (.asFunctionCallOutput item)]
       (is (.isFunctionCallOutput item))
       (is (= "call_123" (opt (.callId fco))))
-      (is (= "sunny" (.asString (.output fco))))))
+      (is (= "sunny" (.asString (opt (.output fco)))))))
   (testing "map output is encoded as JSON"
     (let [p (params {:model "gpt-5.2"
                      :input [{:type :function-call-output
                               :call-id "call_123"
                               :output {:forecast "sunny"}}]})
           fco (.asFunctionCallOutput (first (.asResponse (opt (.input p)))))]
-      (is (= "{\"forecast\":\"sunny\"}" (.asString (.output fco)))))))
+      (is (= "{\"forecast\":\"sunny\"}" (.asString (opt (.output fco))))))))
 
 (deftest maps-function-call-output-input-item
   (testing "optional name and namespace are read when present"
@@ -945,7 +949,7 @@
                        (opt (.input (params {:model "gpt-5.2"
                                              :input [(select-keys read-back
                                                                   [:type :call-id :output])]}))))))]
-      (is (= "sunny" (.asString (.output fco))))))
+      (is (= "sunny" (.asString (opt (.output fco)))))))
   (testing "content-list output is structured, not stringified through the union"
     (let [part (ResponseFunctionToolCallOutputItem$Output$FunctionAndCustomToolCallOutput/ofInputText
                 (-> (ResponseInputText/builder) (.text "sunny") (.build)))
@@ -999,14 +1003,14 @@
         custom (.asCustomToolCallOutput (nth xs 4))
         search (.asToolSearchOutput (nth xs 5))
         approval (.asMcpApprovalResponse (nth xs 6))]
-    (is (= "data:image/png;base64,abc" (opt (.imageUrl (.output computer)))))
-    (is (= "safe_1" (-> computer .acknowledgedSafetyChecks opt first .id)))
-    (is (= "ok" (.output local-shell)))
-    (is (= 0 (-> shell .output first .outcome .asExit .exitCode)))
+    (is (= "data:image/png;base64,abc" (opt (.imageUrl (opt (.output computer))))))
+    (is (= "safe_1" (-> computer .acknowledgedSafetyChecks opt first .id opt)))
+    (is (= "ok" (opt (.output local-shell))))
+    (is (= 0 (-> shell .output opt first .outcome opt .asExit .exitCode opt)))
     (is (= "done" (opt (.output patch))))
-    (is (= "{\"ok\":true}" (.asString (.output custom))))
-    (is (.isCustom (first (.tools search))))
-    (is (true? (.approve approval)))
+    (is (= "{\"ok\":true}" (.asString (opt (.output custom)))))
+    (is (.isCustom (first (opt (.tools search)))))
+    (is (true? (opt (.approve approval))))
     (is (= "trusted" (opt (.reason approval))))))
 
 (defn- message-content-list [p]
@@ -1017,6 +1021,7 @@
       first
       .asEasyInputMessage
       .content
+      opt
       .asResponseInputMessageContentList))
 
 (deftest translates-multimodal-message-content
@@ -1030,9 +1035,9 @@
                                               :detail :high}]}]}))
           text-part (.asInputText ^ResponseInputContent (first parts))
           image-part (.asInputImage ^ResponseInputContent (second parts))]
-      (is (= "look" (.text text-part)))
+      (is (= "look" (opt (.text text-part))))
       (is (= "https://example.test/cat.png" (opt (.imageUrl image-part))))
-      (is (= "high" (.asString (.detail image-part))))))
+      (is (= "high" (.asString (opt (.detail image-part)))))))
   (testing "image file id"
     (let [image-part (-> (message-content-list
                           (params {:model "gpt-5.2"
@@ -1043,7 +1048,7 @@
                          first
                          .asInputImage)]
       (is (= "file_123" (opt (.fileId image-part))))
-      (is (= "low" (.asString (.detail image-part))))))
+      (is (= "low" (.asString (opt (.detail image-part)))))))
   (testing "file part"
     (let [file-part (-> (message-content-list
                          (params {:model "gpt-5.2"
@@ -1100,15 +1105,15 @@
   (let [m (output-item->map (function-call-item "{\"city\":\"Denver\"}"))
         rebuilt (openai/response-input-item m)]
     (is (.isFunctionCall rebuilt))
-    (is (= "call_123" (.callId (.asFunctionCall rebuilt))))
+    (is (= "call_123" (opt (.callId (.asFunctionCall rebuilt)))))
     (is (= "{\"city\":\"Denver\"}"
-           (.arguments (.asFunctionCall rebuilt))))))
+           (opt (.arguments (.asFunctionCall rebuilt)))))))
 
 (deftest round-trips-output-message-as-input
   (let [m (output-item->map (message-item))
         rebuilt (openai/response-input-item m)]
     (is (.isResponseOutputMessage rebuilt))
-    (is (= "msg_1" (.id (.asResponseOutputMessage rebuilt))))))
+    (is (= "msg_1" (opt (.id (.asResponseOutputMessage rebuilt)))))))
 
 (defn- unknown-item []
   (ResponseOutputItem/ofImageGenerationCall
@@ -1986,7 +1991,7 @@
                    :verbosity :low})]
     (is (= "conv_123" (-> p .conversation opt .asId)))
     (is (true? (-> p .streamOptions opt .includeObfuscation opt)))
-    (is (= "omni-moderation-latest" (-> p .moderation opt .model)))
+    (is (= "omni-moderation-latest" (-> p .moderation opt .model opt)))
     (is (= "low" (-> p .text opt .verbosity opt str)))))
 
 (deftest translates-response-storage-routing
@@ -2003,14 +2008,14 @@
                              :input "hello"
                              :dimensions 256
                              :user "u1"})]
-    (is (= "text-embedding-3-small" (str (.model p))))
-    (is (= "hello" (-> p .input .asString)))
+    (is (= "text-embedding-3-small" (str (opt (.model p)))))
+    (is (= "hello" (-> p .input opt .asString)))
     (is (= 256 (opt (.dimensions p))))
     (is (= "u1" (opt (.user p)))))
   (testing "vector input becomes array-of-strings"
     (let [^com.openai.models.embeddings.EmbeddingCreateParams p
           (->embedding-params {:model "text-embedding-3-small" :input ["a" "b"]})]
-      (is (= ["a" "b"] (vec (-> p .input .asArrayOfStrings))))))
+      (is (= ["a" "b"] (vec (-> p .input opt .asArrayOfStrings))))))
   (testing "missing keys throw"
     (is (= {:openai/error :missing-key :key :model}
            (ex-data-for #(->embedding-params {:input "x"}))))
@@ -2062,12 +2067,12 @@
           fs (opt (.filters (.asFileSearch t)))
           cf (.asCompoundFilter fs)]
       (is (.isCompoundFilter fs))
-      (is (= "and" (.asString (.type cf))))
-      (let [[a b] (vec (.filters cf))]
-        (is (= "kind" (.key (opt (.comparison a)))))
-        (is (= "eq" (.asString (.type (opt (.comparison a))))))
-        (is (= "year" (.key (opt (.comparison b)))))
-        (is (= 2024.0 (opt (.number (.value (opt (.comparison b))))))))))
+      (is (= "and" (.asString (opt (.type cf)))))
+      (let [[a b] (vec (opt (.filters cf)))]
+        (is (= "kind" (opt (.key (opt (.comparison a))))))
+        (is (= "eq" (.asString (opt (.type (opt (.comparison a)))))))
+        (is (= "year" (opt (.key (opt (.comparison b))))))
+        (is (= 2024.0 (opt (.number (opt (.value (opt (.comparison b)))))))))))
   (testing "nested compound filter"
     (let [t (first (opt (.tools (params {:model "gpt-5.2"
                                          :input "hi"
@@ -2079,10 +2084,10 @@
                                                                        :filters [{:type :eq :key "team" :value "core"}
                                                                                  {:type :ne :key "draft" :value true}]}]}}]}))))
           cf (.asCompoundFilter (opt (.filters (.asFileSearch t))))
-          [_ nested] (vec (.filters cf))
+          [_ nested] (vec (opt (.filters cf)))
           j (opt (.jsonValue nested))
           nm (.convert j java.util.Map)]
-      (is (= "or" (.asString (.type cf))))
+      (is (= "or" (.asString (opt (.type cf)))))
       (is (some? nm))
       (is (= "and" (get nm "type")))
       (is (= 2 (count (get nm "filters"))))
@@ -2108,15 +2113,15 @@
                                 :completion-window "24h"
                                 :metadata {:job "nightly"}
                                 :output-expires-after {:seconds 3600}})]
-    (is (= "file_1" (.inputFileId p)))
-    (is (= "/v1/responses" (.asString (.endpoint p))))
-    (is (= "24h" (.asString (.completionWindow p))))
-    (is (= "nightly" (-> p .metadata opt ._additionalProperties (get "job") .asStringOrThrow)))
-    (is (= 3600 (-> p .outputExpiresAfter opt .seconds))))
+    (is (= "file_1" (opt (.inputFileId p))))
+    (is (= "/v1/responses" (.asString (opt (.endpoint p)))))
+    (is (= "24h" (.asString (opt (.completionWindow p)))))
+    (is (= "nightly" (-> p .metadata opt ._allProperties (get "job") .asStringOrThrow)))
+    (is (= 3600 (-> p .outputExpiresAfter opt .seconds opt))))
   (testing "completion window defaults to 24h"
     (let [^com.openai.models.batches.BatchCreateParams p
           (->batch-create-params {:input-file-id "file_1" :endpoint "/v1/responses"})]
-      (is (= "24h" (.asString (.completionWindow p))))))
+      (is (= "24h" (.asString (opt (.completionWindow p)))))))
   (testing "missing keys throw"
     (is (= {:openai/error :missing-key :key :input-file-id}
            (ex-data-for #(->batch-create-params {:endpoint "/v1/responses"}))))
@@ -2245,18 +2250,18 @@
                                    {:role :user :content "hi"}
                                    {:role :assistant :content "there"}
                                    {:role :tool :tool-call-id "call_1" :content "ok"}]})
-        messages (.messages p)]
-    (is (= "gpt-4o-mini" (.asString (.model p))))
+        messages (opt (.messages p))]
+    (is (= "gpt-4o-mini" (.asString (opt (.model p)))))
     (is (.isSystem ^ChatCompletionMessageParam (first messages)))
     (is (.isDeveloper ^ChatCompletionMessageParam (second messages)))
     (is (.isUser ^ChatCompletionMessageParam (nth messages 2)))
     (is (.isAssistant ^ChatCompletionMessageParam (nth messages 3)))
     (is (.isTool ^ChatCompletionMessageParam (nth messages 4)))
-    (is (= "sys" (-> ^ChatCompletionMessageParam (first messages) .asSystem .content .asText)))
-    (is (= "dev" (-> ^ChatCompletionMessageParam (second messages) .asDeveloper .content .asText)))
-    (is (= "hi" (-> ^ChatCompletionMessageParam (nth messages 2) .asUser .content .asText)))
+    (is (= "sys" (-> ^ChatCompletionMessageParam (first messages) .asSystem .content opt .asText)))
+    (is (= "dev" (-> ^ChatCompletionMessageParam (second messages) .asDeveloper .content opt .asText)))
+    (is (= "hi" (-> ^ChatCompletionMessageParam (nth messages 2) .asUser .content opt .asText)))
     (is (= "there" (-> ^ChatCompletionMessageParam (nth messages 3) .asAssistant .content opt .asText)))
-    (is (= "call_1" (-> ^ChatCompletionMessageParam (nth messages 4) .asTool .toolCallId)))))
+    (is (= "call_1" (-> ^ChatCompletionMessageParam (nth messages 4) .asTool .toolCallId opt)))))
 
 (deftest translates-chat-user-content-parts
   (let [parts (-> (chat-params {:model "gpt-4o-mini"
@@ -2269,18 +2274,20 @@
                                                        :data "AAAA"
                                                        :format :wav}]}]})
                   .messages
+                  opt
                   first
                   .asUser
                   .content
+                  opt
                   .asArrayOfContentParts)
         text-part (.asText ^ChatCompletionContentPart (first parts))
         image-part (.asImageUrl ^ChatCompletionContentPart (second parts))
         audio-part (.asInputAudio ^ChatCompletionContentPart (nth parts 2))]
-    (is (= "look" (.text text-part)))
-    (is (= "https://example.test/image.png" (-> image-part .imageUrl .url)))
-    (is (= "high" (-> image-part .imageUrl .detail opt .asString)))
-    (is (= "AAAA" (-> audio-part .inputAudio .data)))
-    (is (= "wav" (-> audio-part .inputAudio .format .asString)))))
+    (is (= "look" (opt (.text text-part))))
+    (is (= "https://example.test/image.png" (-> image-part .imageUrl opt .url opt)))
+    (is (= "high" (-> image-part .imageUrl opt .detail opt .asString)))
+    (is (= "AAAA" (-> audio-part .inputAudio opt .data opt)))
+    (is (= "wav" (-> audio-part .inputAudio opt .format opt .asString)))))
 
 (deftest translates-chat-image-original-detail
   (let [image-part (-> (chat-params {:model "gpt-4o-mini"
@@ -2289,14 +2296,16 @@
                                                             :image-url "https://example.test/image.png"
                                                             :detail :original}]}]})
                        .messages
+                       opt
                        first
                        .asUser
                        .content
+                       opt
                        .asArrayOfContentParts
                        first
                        .asImageUrl)]
     (is (= ChatCompletionContentPartImage$ImageUrl$Detail/ORIGINAL
-           (opt (-> image-part .imageUrl .detail))))))
+           (opt (-> image-part .imageUrl opt .detail))))))
 
 (deftest translates-chat-scalar-options
   (let [p (chat-params {:model "gpt-4o-mini"
@@ -2328,10 +2337,10 @@
     (is (= ["END" "DONE"] (.asStrings (opt (.stop p)))))
     (is (= 0.2 (opt (.presencePenalty p))))
     (is (= 0.3 (opt (.frequencyPenalty p))))
-    (is (= -100 (.convert (get (._additionalProperties (opt (.logitBias p))) "42") Integer)))
+    (is (= -100 (.convert (get (._allProperties (opt (.logitBias p))) "42") Integer)))
     (is (= 123 (opt (.seed p))))
     (is (= "user_1" (opt (.user p))))
-    (is (= "tests" (.asStringOrThrow (get (._additionalProperties (opt (.metadata p))) "app"))))
+    (is (= "tests" (.asStringOrThrow (get (._allProperties (opt (.metadata p))) "app"))))
     (is (false? (opt (.store p))))
     (is (= "priority" (.asString (opt (.serviceTier p)))))
     (is (true? (opt (.parallelToolCalls p))))
@@ -2359,19 +2368,19 @@
                                                                  :properties {:answer {:type "string"}}
                                                                  :required ["answer"]}}}})
         tool (first (opt (.tools p)))
-        f (.function (.asFunction tool))
-        params-props (._additionalProperties (opt (.parameters f)))
+        f (opt (.function (.asFunction tool)))
+        params-props (._allProperties (opt (.parameters f)))
         tc (opt (.toolChoice p))
-        rf (-> p .responseFormat opt .asJsonSchema .jsonSchema)
-        schema-props (._additionalProperties (opt (.schema rf)))]
+        rf (-> p .responseFormat opt .asJsonSchema .jsonSchema opt)
+        schema-props (._allProperties (opt (.schema rf)))]
     (is (.isFunction tool))
-    (is (= "get_weather" (.name f)))
+    (is (= "get_weather" (opt (.name f))))
     (is (= "Get weather" (opt (.description f))))
     (is (true? (opt (.strict f))))
     (is (= "object" (.asStringOrThrow (get params-props "type"))))
     (is (.isNamedToolChoice tc))
-    (is (= "get_weather" (-> tc .asNamedToolChoice .function .name)))
-    (is (= "answer" (.name rf)))
+    (is (= "get_weather" (-> tc .asNamedToolChoice .function opt .name opt)))
+    (is (= "answer" (opt (.name rf))))
     (is (= "Answer" (opt (.description rf))))
     (is (true? (opt (.strict rf))))
     (is (= "object" (.asStringOrThrow (get schema-props "type"))))))
@@ -2384,8 +2393,8 @@
   (let [p (chat-params {:model "gpt-4o-mini"
                         :messages [{:role :user :content "hi"}]
                         :unknown "ignored"})]
-    (is (= "gpt-4o-mini" (.asString (.model p))))
-    (is (= 1 (count (.messages p))))))
+    (is (= "gpt-4o-mini" (.asString (opt (.model p)))))
+    (is (= 1 (count (opt (.messages p)))))))
 
 (defn- chat-tool-call [args]
   (ChatCompletionMessageToolCall/ofFunction
@@ -2509,11 +2518,11 @@
               {:type :tool-search-output :tools [{:type :mcp :server-label "docs"}
                                                  {:type :code-interpreter :container "auto"}
                                                  {:type :image-generation :model "gpt-image-1"}]})
-        tools (.tools (.asToolSearchOutput item))]
+        tools (opt (.tools (.asToolSearchOutput item)))]
     (is (.isMcp (first tools)))
-    (is (= "docs" (.serverLabel (.asMcp (first tools)))))
+    (is (= "docs" (opt (.serverLabel (.asMcp (first tools))))))
     (is (.isCodeInterpreter (second tools)))
-    (is (= "auto" (.asString (.container (.asCodeInterpreter (second tools))))))
+    (is (= "auto" (.asString (opt (.container (.asCodeInterpreter (second tools)))))))
     (is (.isImageGeneration (nth tools 2)))
     (is (= "gpt-image-1" (.asString (impl/opt-get (.model (.asImageGeneration (nth tools 2)))))))))
 
@@ -2526,7 +2535,7 @@
                         :frame-duration-ms 120
                         :svg {:model "gpt-image-2.6"
                               :reasoning {:effort :low}}}]})
-        tool (-> item .asToolSearchOutput .tools first .asImageGeneration)]
+        tool (-> item .asToolSearchOutput .tools opt first .asImageGeneration)]
     (is (= "low" (-> tool .complexity opt .asString)))
     (is (= 6 (opt (.frameCount tool))))
     (is (= 120 (opt (.frameDurationMs tool))))
@@ -2558,9 +2567,9 @@
 (deftest builds-tool-search-output-function-tool
   (let [item (openai/response-input-item
               {:type :tool-search-output :tools [{:type :function :name "get_weather"}]})
-        tool (first (.tools (.asToolSearchOutput item)))]
+        tool (first (opt (.tools (.asToolSearchOutput item))))]
     (is (= true (.isFunction tool)))
-    (is (= "get_weather" (.name (.asFunction tool))))))
+    (is (= "get_weather" (opt (.name (.asFunction tool)))))))
 
 (deftest builds-stored-resource-params
   (let [model-p (model-delete-params "ft:model")
@@ -2574,7 +2583,7 @@
                                                         {:after "msg_0" :limit 10 :order :desc})]
     (is (= "ft:model" (opt (.model model-p))))
     (is (= "chatcmpl_1" (opt (.completionId update-p))))
-    (is (= "sdk" (-> update-p .metadata opt ._additionalProperties (get "team") .asStringOrThrow)))
+    (is (= "sdk" (-> update-p .metadata opt ._allProperties (get "team") .asStringOrThrow)))
     (is (= "gpt-4o-mini" (opt (.model list-p))))
     (is (= ["sdk"] (-> list-p .metadata opt ._additionalProperties (.values "team"))))
     (is (= "chatcmpl_0" (opt (.after list-p))))
@@ -2654,7 +2663,7 @@
             :text {:format {:type :text}}}
            mapped))
     (is (.isConfigurationUpdate rebuilt))
-    (is (.isText (-> rebuilt .asConfigurationUpdate .text impl/opt-get .format)))))
+    (is (.isText (-> rebuilt .asConfigurationUpdate .text impl/opt-get .format impl/opt-get)))))
 
 (deftest response-tool-usage-converts
   (let [tool-usage (-> (Response$ToolUsage/builder)

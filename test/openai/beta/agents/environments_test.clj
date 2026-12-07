@@ -9,6 +9,7 @@
                                                           EnvironmentInfo$Status
                                                           EnvironmentInfo$Type
                                                           EnvironmentCreateParams
+                                                          EnvironmentCreateParams$Environment
                                                           EnvironmentListPage
                                                           EnvironmentListPageResponse
                                                           EnvironmentListParams
@@ -87,17 +88,17 @@
 (deftest create-environment-builds-params
   (if-let [create-params (api '->create-params)]
     (let [^EnvironmentCreateParams params (create-params environment-request)
-          environment (.environment params)]
+          ^EnvironmentCreateParams$Environment environment (.environmentOrThrow params)]
       (is (= "idem_123" (.get (.idempotencyKey params))))
       (is (= ["vault_123"] (.get (.vaultIds params))))
       (is (= "tmpl_123" (.get (.environmentTemplateId environment))))
       (is (= ["/workspace"] (.get (.capabilityDirectories environment))))
-      (is (= "file_123" (.fileId (.asFileId (first (.get (.files environment)))))))
-      (is (= "echo ready" (.command (first (.get (.setupCommands environment))))))
-      (is (= "skill_123" (.skillId (.asSkillReference (first (.get (.skills environment)))))))
-      (is (true? (.enabled (.get (.desktop environment)))))
+      (is (= "file_123" (openai.impl/opt-get (.fileId (.asFileId (first (.get (.files environment))))))))
+      (is (= "echo ready" (openai.impl/opt-get (.command (first (.get (.setupCommands environment)))))))
+      (is (= "skill_123" (openai.impl/opt-get (.skillId (.asSkillReference (first (.get (.skills environment))))))))
+      (is (true? (openai.impl/opt-get (.enabled (.get (.desktop environment))))))
       (is (= "value" (:token (impl/sdk-object->clj (.get (.env environment))))))
-      (is (= "restricted" (.asString (.access (.get (.network environment))))))
+      (is (= "restricted" (.asString (openai.impl/opt-get (.access (.get (.network environment)))))))
       (is (= ["allowed.example"] (.get (.allowedDomains (.get (.network environment))))))
       (is (= ["blocked.example"] (.get (.blockedDomains (.get (.network environment))))))
       (is (= ["tsx"] (.get (.npm (.get (.packages environment))))))

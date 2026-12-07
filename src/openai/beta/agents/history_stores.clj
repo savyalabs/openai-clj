@@ -53,4 +53,4 @@
 (defn delete [^OpenAIClient client store-id]
   (impl/with-api-errors
     (let [response (.delete (history-stores client) (->delete-params store-id))]
-      {:id (.id response) :deleted (.deleted response)})))
+      {:id (impl/opt-get (.id response)) :deleted (impl/opt-get (.deleted response))})))

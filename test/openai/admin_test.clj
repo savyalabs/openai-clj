@@ -49,17 +49,20 @@
   (let [admin-service (proxy [AdminService] [] (organization [] organization))]
     (proxy [OpenAIClient] [] (admin [] admin-service))))
 
+(defn- opt [value]
+  (impl/opt-get value))
+
 (deftest organization-settings-build-new-sdk-params
   (let [p (#'admin/->organization-update-params {:description "Research" :title "Lab"})
         keys (#'admin/->api-key-settings-update-params
               {:creation {:service-account-keys {:allowed true}
                           :user-owned-project-keys {:allowed false}}})
         tiers (#'admin/->service-tier-settings-update-params {:enabled-tiers [:flex :ultrafast]})]
-    (is (= "Research" (-> p .body .asDescriptionUpdate .description)))
-    (is (true? (-> keys .creation .serviceAccountKeys impl/opt-get .allowed)))
-    (is (false? (-> keys .creation .userOwnedProjectKeys impl/opt-get .allowed)))
+    (is (= "Research" (-> p .body opt .asDescriptionUpdate .description opt)))
+    (is (true? (-> keys .creation opt .serviceAccountKeys opt .allowed opt)))
+    (is (false? (-> keys .creation opt .userOwnedProjectKeys opt .allowed opt)))
     (is (= ["flex" "ultrafast"]
-           (mapv str (-> tiers .enabledTiers .asProjectOptionalService))))))
+           (mapv str (-> tiers .enabledTiers opt .asProjectOptionalService))))))
 
 (deftest organization-settings-require-update-values
   (is (thrown? clojure.lang.ExceptionInfo (#'admin/->organization-update-params {})))
@@ -138,8 +141,8 @@
                                       :purpose :ekm})
         body (.body p)]
     (is (.isAws body))
-    (is (= "key" (.name (.asAws body))))
-    (is (= "arn:role" (.roleArn (.asAws body))))))
+    (is (= "key" (opt (.name (.asAws body)))))
+    (is (= "arn:role" (opt (.roleArn (.asAws body)))))))
 
 (deftest external-key-create-azure-builds-params
   (let [^ExternalKeyCreateParams p (#'admin/->external-key-create-params
@@ -147,8 +150,8 @@
                                       :tenant-id "tenant" :vault-uri "https://vault"})
         body (.body p)]
     (is (.isAzure body))
-    (is (= "master" (.keyName (.asAzure body))))
-    (is (= "tenant" (.tenantId (.asAzure body))))))
+    (is (= "master" (opt (.keyName (.asAzure body)))))
+    (is (= "tenant" (opt (.tenantId (.asAzure body)))))))
 
 (deftest external-key-create-gcp-builds-params
   (let [^ExternalKeyCreateParams p (#'admin/->external-key-create-params
@@ -160,8 +163,8 @@
                                       :workload-identity-provider-id "provider"})
         body (.body p)]
     (is (.isGcp body))
-    (is (= "project" (.kmsProjectId (.asGcp body))))
-    (is (= "pool" (.workloadIdentityPoolId (.asGcp body))))))
+    (is (= "project" (opt (.kmsProjectId (.asGcp body)))))
+    (is (= "pool" (opt (.workloadIdentityPoolId (.asGcp body)))))))
 
 (deftest external-key-create-oci-builds-params
   (let [^ExternalKeyCreateParams p (#'admin/->external-key-create-params
@@ -170,8 +173,8 @@
                                       :key-version-ocid "ocid1.version" :purpose :ekm})
         body (.body p)]
     (is (.isOci body))
-    (is (= "ocid1.key" (.keyOcid (.asOci body))))
-    (is (= "ocid1.vault" (.vaultOcid (.asOci body))))))
+    (is (= "ocid1.key" (opt (.keyOcid (.asOci body)))))
+    (is (= "ocid1.vault" (opt (.vaultOcid (.asOci body)))))))
 
 (deftest external-key-create-requires-type
   (is (= {:openai/error :missing-key :key :type}
@@ -217,9 +220,9 @@
          {:audience "api://openai" :issuer "https://issuer.example" :name "production"
           :type :oidc :enabled true :attribute-transformations [{:claim "sub" :attribute "subject"}]
           :verification {:type :discovery}})]
-    (is (= "api://openai" (.audience p)))
-    (is (= "https://issuer.example" (.issuer p)))
-    (is (= "production" (.name p)))
+    (is (= "api://openai" (opt (.audience p))))
+    (is (= "https://issuer.example" (opt (.issuer p))))
+    (is (= "production" (opt (.name p))))
     (is (true? (impl/opt-get (.enabled p))))
     (is (= 1 (count (impl/opt-get (.attributeTransformations p)))))))
 
@@ -272,8 +275,8 @@
                   :project-id "proj_1" :service-account-id "svc_1"
                   :enabled true :permissions {:type :restricted :scopes ["responses.write"]}})]
     (is (= "wip_1" (impl/opt-get (.workloadIdentityProviderId p))))
-    (is (= "proj_1" (.projectId p)))
-    (is (= "svc_1" (.serviceAccountId p)))
+    (is (= "proj_1" (opt (.projectId p))))
+    (is (= "svc_1" (opt (.serviceAccountId p))))
     (is (true? (impl/opt-get (.enabled p))))))
 
 (deftest federation-rule-create-requires-fields
@@ -332,7 +335,7 @@
   (let [^ProjectCreateParams p (#'admin/->project-create-params
                                  {:name "research" :external-key-id "ext_123"
                                   :geography "au" :residency :au-storage-processing})]
-    (is (= "research" (.name p)))
+    (is (= "research" (opt (.name p))))
     (is (= "ext_123" (impl/opt-get (.externalKeyId p))))
     (is (= "au" (impl/opt-get (.geography p))))
     (is (= "au_storage_processing" (.asString (impl/opt-get (.residency p)))))))
@@ -374,9 +377,9 @@
         (f {:currency :usd :interval :month :threshold-amount 2500
             :notification-channel {:recipients ["ops@example.com"]
                                    :subject-prefix "OpenAI spend"}})]
-    (is (= :usd (impl/->keyword (.currency p))))
-    (is (= :month (impl/->keyword (.interval p))))
-    (is (= 2500 (.thresholdAmount p)))
+    (is (= :usd (impl/->keyword (opt (.currency p)))))
+    (is (= :month (impl/->keyword (opt (.interval p)))))
+    (is (= 2500 (opt (.thresholdAmount p))))
     (is (= ["ops@example.com"] (vec (impl/opt-get (.recipients (impl/opt-get (.notificationChannel p)))))))
     (is (= "OpenAI spend" (impl/opt-get (.subjectPrefix (impl/opt-get (.notificationChannel p))))))))
 
@@ -416,9 +419,9 @@
                       :notification-channel {:recipients ["ops@example.com"]
                                              :subject-prefix "OpenAI spend"}})]
     (is (= "proj_1" (impl/opt-get (.projectId p))))
-    (is (= :usd (impl/->keyword (.currency p))))
-    (is (= :month (impl/->keyword (.interval p))))
-    (is (= 3500 (.thresholdAmount p)))
+    (is (= :usd (impl/->keyword (opt (.currency p)))))
+    (is (= :month (impl/->keyword (opt (.interval p)))))
+    (is (= 3500 (opt (.thresholdAmount p))))
     (is (= ["ops@example.com"] (vec (impl/opt-get (.recipients (impl/opt-get (.notificationChannel p)))))))
     (is (= "OpenAI spend" (impl/opt-get (.subjectPrefix (impl/opt-get (.notificationChannel p))))))))
 
@@ -458,7 +461,7 @@
         limit (impl/opt-get (.spendLimit p))]
     (is (= "usd" (impl/json-value->clj (._currency limit))))
     (is (= "month" (impl/json-value->clj (._interval limit))))
-    (is (= 2500 (.thresholdAmount limit)))))
+    (is (= 2500 (opt (.thresholdAmount limit))))))
 
 (deftest converts-service-account-api-key-create-response
   (let [response (-> (ApiKeyCreateResponse/builder) (.id "key_1") (.createdAt 456)
@@ -611,8 +614,8 @@
     (let [^com.openai.models.admin.organization.projects.groups.GroupCreateParams p
           (f "proj_1" {:group-id "group_1" :role "member"})]
       (is (= "proj_1" (impl/opt-get (.projectId p))))
-      (is (= "group_1" (.groupId p)))
-      (is (= "member" (.role p))))))
+      (is (= "group_1" (opt (.groupId p))))
+      (is (= "member" (opt (.role p)))))))
 
 (deftest builds-project-api-key-list-params
   (when-let [f (some-> (ns-resolve 'openai.admin.projects '->api-key-list-params) deref)]
@@ -629,7 +632,7 @@
         ^ApiKeyUpdateParams p (f "proj_1" "key_1" {:expires-in-seconds 3600})]
     (is (= "proj_1" (.projectId p)))
     (is (= "key_1" (impl/opt-get (.apiKeyId p))))
-    (is (= 3600 (.expiresInSeconds p)))))
+    (is (= 3600 (opt (.expiresInSeconds p))))))
 
 (deftest project-api-key-update-spend-limit-reaches-sdk-builder
   (let [f (some-> (ns-resolve 'openai.admin.projects '->api-key-update-params) deref)
@@ -640,7 +643,7 @@
         ^ApiKeyUpdateParams$SpendLimit limit (impl/opt-get (.spendLimit p))]
     (is (= "usd" (impl/json-value->clj (._currency limit))))
     (is (= "month" (impl/json-value->clj (._interval limit))))
-    (is (= 2500 (.thresholdAmount limit)))))
+    (is (= 2500 (opt (.thresholdAmount limit))))))
 
 (deftest project-api-key-update-requires-fields
   (let [f (some-> (ns-resolve 'openai.admin.projects '->api-key-update-params) deref)]
@@ -760,7 +763,7 @@
     (let [^ServiceAccountCreateParams p
           (f "proj_1" {:name "deploy" :expires-in-seconds 3600})]
       (is (= "proj_1" (impl/opt-get (.projectId p))))
-      (is (= "deploy" (.name p)))
+      (is (= "deploy" (opt (.name p))))
       (is (= 3600 (impl/opt-get (.expiresInSeconds p)))))))
 
 (deftest project-service-account-spend-limit-reaches-sdk-builder
@@ -772,7 +775,7 @@
         ^ServiceAccountCreateParams$SpendLimit limit (impl/opt-get (.spendLimit p))]
     (is (= "usd" (impl/json-value->clj (._currency limit))))
     (is (= "month" (impl/json-value->clj (._interval limit))))
-    (is (= 2500 (.thresholdAmount limit)))))
+    (is (= 2500 (opt (.thresholdAmount limit))))))
 
 (deftest project-api-key-spend-limits-round-trip
   (let [limit (-> (ProjectApiKeySpendLimit/builder)
@@ -843,7 +846,7 @@
 (deftest builds-admin-api-key-create-params
   (let [^AdminApiKeyCreateParams p (#'admin/->admin-api-key-create-params
                                      {:name "deploy" :expires-in-seconds 3600})]
-    (is (= "deploy" (.name p)))
+    (is (= "deploy" (opt (.name p))))
     (is (= 3600 (impl/opt-get (.expiresInSeconds p))))))
 
 (deftest builds-audit-log-list-params-with-new-event-type
@@ -863,7 +866,7 @@
 
 (deftest builds-group-create-params
   (let [^GroupCreateParams p (#'admin/->group-create-params {:name "platform"})]
-    (is (= "platform" (.name p)))))
+    (is (= "platform" (opt (.name p))))))
 
 (deftest converts-group
   (let [^Group$Builder b (Group/builder)
@@ -878,7 +881,7 @@
   (let [^UserCreateParams p (#'admin/->group-user-create-params
                               "group_1" {:user-id "user_1"})]
     (is (= "group_1" (impl/opt-get (.groupId p))))
-    (is (= "user_1" (.userId p)))))
+    (is (= "user_1" (opt (.userId p))))))
 
 (deftest exposes-external-storage-operations
   (doseq [operation '[external-storage-create external-storage-retrieve
@@ -902,11 +905,11 @@
         ^ExternalStorageListParams list
         (#'admin/->external-storage-list-params
          {:after "storage_0" :limit 20 :order :desc :project-id "proj_1"})]
-    (is (= "proj_1" (.projectId create)))
-    (is (.isAws (.provider create)))
-    (is (= "exports" (.bucket (.asAws (.provider create)))))
+    (is (= "proj_1" (opt (.projectId create))))
+    (is (.isAws (opt (.provider create))))
+    (is (= "exports" (opt (.bucket (.asAws (opt (.provider create)))))))
     (is (= {:name "audit" :enabled true}
-           (:handler (impl/sdk-object->clj (.asAws (.provider create))))))
+           (:handler (impl/sdk-object->clj (.asAws (opt (.provider create)))))))
     (is (= "storage_1" (.get (.externalStorageId retrieve))))
     (is (= "storage_1" (.get (.externalStorageId delete))))
     (is (= "storage_1" (.get (.externalStorageId validate))))
@@ -927,15 +930,15 @@
                      :workload-identity-pool-id "pool_1"
                      :workload-identity-project-number "123456789"
                      :workload-identity-provider-id "provider_1"}})
-        provider (.asGcp (.provider params))
+        provider (.asGcp (opt (.provider params)))
         provider-map (impl/sdk-object->clj provider)]
-    (is (.isGcp (.provider params)))
+    (is (.isGcp (opt (.provider params))))
     (is (= "https://api.openai.com" (:audience provider-map)))
-    (is (= "exports" (.bucket provider)))
+    (is (= "exports" (opt (.bucket provider))))
     (is (= "us-central1" (:region provider-map)))
-    (is (= "pool_1" (.workloadIdentityPoolId provider)))
-    (is (= "123456789" (.workloadIdentityProjectNumber provider)))
-    (is (= "provider_1" (.workloadIdentityProviderId provider)))))
+    (is (= "pool_1" (opt (.workloadIdentityPoolId provider))))
+    (is (= "123456789" (opt (.workloadIdentityProjectNumber provider))))
+    (is (= "provider_1" (opt (.workloadIdentityProviderId provider))))))
 
 (deftest converts-external-storage-configuration
   (let [configuration (impl/sdk-input-object
@@ -1034,11 +1037,11 @@
                                    {:enabled false :limit 10 :page "next" :type :error-rate})
         ^AlertRuleDeleteParams delete (#'admin/->health-alert-rule-delete-params "rule_1" 2)
         ^AlertRetrieveParams alert (#'admin/->health-alert-retrieve-params "alert_1")]
-    (is (= "latency" (.name create)))
-    (is (.isErrorRate (.condition create)))
+    (is (= "latency" (opt (.name create))))
+    (is (.isErrorRate (opt (.condition create))))
     (is (= ["priority"] (mapv #(.asString %) (impl/opt-get (.serviceTiers (impl/opt-get (.filters create)))))))
     (is (= "rule_1" (impl/opt-get (.alertRuleId update))))
-    (is (= 2 (.expectedVersion update)))
+    (is (= 2 (opt (.expectedVersion update))))
     (is (= false (impl/opt-get (.enabled list))))
     (is (= "error_rate" (.asString (impl/opt-get (.type list)))))
     (is (= "rule_1" (impl/opt-get (.alertRuleId delete))))
@@ -1061,7 +1064,7 @@
          {:project-id "proj_1"
           :provider {:type :oci :bucket "exports" :region "us-ashburn-1"
                      :tenancy-ocid "ocid1.tenancy.oc1..example"}})
-        create-provider (.asOci (.provider params))
+        create-provider (.asOci (opt (.provider params)))
         configuration-provider (-> (OciExternalStorageProvider/builder)
                                    (.bucket "exports") (.region "us-ashburn-1")
                                    (.tenancyOcid "ocid1.tenancy.oc1..example")
@@ -1073,10 +1076,10 @@
                           (.projectId "proj_1") (.provider configuration-provider)
                           (.status (ExternalStorageConfiguration$Status/of "active"))
                           (.build))]
-    (is (.isOci (.provider params)))
-    (is (= "exports" (.bucket create-provider)))
-    (is (= "us-ashburn-1" (.region create-provider)))
-    (is (= "ocid1.tenancy.oc1..example" (.tenancyOcid create-provider)))
+    (is (.isOci (opt (.provider params))))
+    (is (= "exports" (opt (.bucket create-provider))))
+    (is (= "us-ashburn-1" (opt (.region create-provider))))
+    (is (= "ocid1.tenancy.oc1..example" (opt (.tenancyOcid create-provider))))
     (is (= {:type :oci :bucket "exports" :region "us-ashburn-1"
             :tenancy-ocid "ocid1.tenancy.oc1..example"}
            (:provider (#'admin/external-storage->map configuration))))))

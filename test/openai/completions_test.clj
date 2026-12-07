@@ -18,7 +18,7 @@
                 {:model "gpt-3.5-turbo-instruct" :prompt ["a" "b"]
                  :stop ["x" "y"] :max-tokens 12 :temperature 0.2
                  :top-p 0.8 :n 2 :echo true})
-        ^CompletionCreateParams$Model model (.model params)
+        ^CompletionCreateParams$Model model (impl/opt-get (.model params))
         ^CompletionCreateParams$Prompt prompt (impl/opt-get (.prompt params))
         ^CompletionCreateParams$Stop stop (impl/opt-get (.stop params))]
     (is (= "gpt-3.5-turbo-instruct" (.asString model)))

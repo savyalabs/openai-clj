@@ -1,5 +1,6 @@
 (ns openai.moderations-test
   (:require [clojure.test :refer [deftest is]]
+            [openai.impl :as impl]
             [openai.moderations])
   (:import (com.openai.models.moderations Moderation Moderation$Builder Moderation$Categories
                                              Moderation$CategoryScores
@@ -14,8 +15,8 @@
 (deftest translates-input
   (let [^ModerationCreateParams string-params (#'openai.moderations/->create-params {:input "hello"})
         ^ModerationCreateParams vector-params (#'openai.moderations/->create-params {:input ["hello" "world"]})
-        ^ModerationCreateParams$Input string-input (.input string-params)
-        ^ModerationCreateParams$Input vector-input (.input vector-params)]
+        ^ModerationCreateParams$Input string-input (impl/opt-get (.input string-params))
+        ^ModerationCreateParams$Input vector-input (impl/opt-get (.input vector-params))]
     (is (= "hello" (.asString string-input)))
     (is (= ["hello" "world"] (.asStrings vector-input)))))
 

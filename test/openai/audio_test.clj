@@ -50,9 +50,9 @@
                           :model "gpt-4o-mini-tts"
                           :voice :alloy
                           :response-format :mp3})]
-    (is (= "Hello" (.input p)))
-    (is (= "gpt-4o-mini-tts" (.asString ^SpeechModel (.model p))))
-    (is (= "alloy" (.asString ^SpeechCreateParams$Voice (.voice p))))
+    (is (= "Hello" (opt (.input p))))
+    (is (= "gpt-4o-mini-tts" (.asString ^SpeechModel (opt (.model p)))))
+    (is (= "alloy" (.asString ^SpeechCreateParams$Voice (opt (.voice p)))))
     (is (= "mp3" (.asString ^SpeechCreateParams$ResponseFormat
                              (opt (.responseFormat p)))))))
 

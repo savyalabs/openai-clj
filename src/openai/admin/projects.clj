@@ -38,9 +38,9 @@
 
 (defn- project-api-key-spend-limit->map [^ProjectApiKeySpendLimit limit]
   {:currency (impl/->keyword (impl/json-value->clj (._currency limit)))
-   :enforcement (impl/->keyword (.status (.enforcement limit)))
+   :enforcement (impl/->keyword (.statusOrThrow (.enforcementOrThrow limit)))
    :interval (impl/->keyword (impl/json-value->clj (._interval limit)))
-   :threshold-amount (.thresholdAmount limit)})
+   :threshold-amount (.thresholdAmountOrThrow limit)})
 
 (defn- ->api-key-update-spend-limit ^ApiKeyUpdateParams$SpendLimit [spend-limit]
   (let [{:keys [currency interval threshold-amount]} (spend-limit-values spend-limit)]
@@ -74,10 +74,10 @@
       (.build)))
 
 (defn- api-key-service-account->map [^ProjectApiKey$Owner$ServiceAccount a]
-  {:id (.id a) :created-at (.createdAt a) :name (.name a) :role (.role a)})
+  {:id (.idOrThrow a) :created-at (.createdAtOrThrow a) :name (.nameOrThrow a) :role (.roleOrThrow a)})
 
 (defn- api-key-user->map [^ProjectApiKey$Owner$User u]
-  {:id (.id u) :created-at (.createdAt u) :email (.email u) :name (.name u) :role (.role u)})
+  {:id (.idOrThrow u) :created-at (.createdAtOrThrow u) :email (.emailOrThrow u) :name (.nameOrThrow u) :role (.roleOrThrow u)})
 
 (defn- api-key-owner->map [^ProjectApiKey$Owner o]
   (cond-> {}
@@ -87,14 +87,14 @@
 
 (defn- project-api-key->map [^ProjectApiKey k]
   (let [^JsonField owner-project-access (._ownerProjectAccess k)]
-    (cond-> {:id (.id k) :created-at (.createdAt k) :name (.name k)
-             :owner (api-key-owner->map (.owner k)) :redacted-value (.redactedValue k)}
+    (cond-> {:id (.idOrThrow k) :created-at (.createdAtOrThrow k) :name (.nameOrThrow k)
+             :owner (api-key-owner->map (.ownerOrThrow k)) :redacted-value (.redactedValueOrThrow k)}
       (.isPresent (.expiresAt k)) (assoc :expires-at (impl/opt-get (.expiresAt k)))
       (.isPresent (.lastUsedAt k)) (assoc :last-used-at (impl/opt-get (.lastUsedAt k)))
       (.isPresent (.spendLimit k))
       (assoc :spend-limit (project-api-key-spend-limit->map (impl/opt-get (.spendLimit k))))
       (and (not (.isMissing owner-project-access)) (not (.isNull owner-project-access)))
-      (assoc :owner-project-access (impl/->keyword (.asString (.ownerProjectAccess k)))))))
+      (assoc :owner-project-access (impl/->keyword (.asString (.ownerProjectAccessOrThrow k)))))))
 
 (defn api-key-retrieve [^OpenAIClient client ^String project-id ^String key-id]
   (impl/with-api-errors
@@ -122,7 +122,7 @@
     (let [^ApiKeyService svc (.apiKeys (projects-service client))
           p (-> (ApiKeyDeleteParams/builder) (.projectId project-id) (.apiKeyId key-id) (.build))
           ^ApiKeyDeleteResponse r (.delete svc p)]
-      {:id (.id r) :deleted (.deleted r)})))
+      {:id (impl/opt-get (.id r)) :deleted (impl/opt-get (.deleted r))})))
 
 ;; Service tier settings
 
@@ -146,8 +146,8 @@
     (.build b)))
 
 (defn- project-service-tier-settings->map [^ProjectServiceTierSettings settings]
-  (let [tiers (.enabledTiers settings)]
-    {:default (impl/->keyword (.default_ settings))
+  (let [tiers (.enabledTiersOrThrow settings)]
+    {:default (impl/->keyword (.default_OrThrow settings))
      :enabled-tiers (if (.isAll tiers)
                       :all
                       (mapv #(impl/->keyword %) (.asProjectOptionalService tiers)))}))
@@ -180,9 +180,9 @@
     (.isPresent (.validAt d)) (assoc :valid-at (impl/opt-get (.validAt d)))))
 
 (defn- certificate-list->map [^CertificateListResponse c]
-  (cond-> {:id (.id c) :active (.active c)
-           :certificate-details (certificate-list-details->map (.certificateDetails c))
-           :created-at (.createdAt c)}
+  (cond-> {:id (impl/opt-get (.id c)) :active (impl/opt-get (.active c))
+           :certificate-details (certificate-list-details->map (impl/opt-get (.certificateDetails c)))
+           :created-at (impl/opt-get (.createdAt c))}
     (.isPresent (.name c)) (assoc :name (impl/opt-get (.name c)))))
 
 (defn- ->certificate-activate-params ^CertificateActivateParams [^String project-id {:keys [certificate-ids]}]
@@ -206,15 +206,15 @@
     (.isPresent (.validAt d)) (assoc :valid-at (impl/opt-get (.validAt d)))))
 
 (defn- certificate-activate->map [^CertificateActivateResponse c]
-  (cond-> {:id (.id c) :active (.active c)
-           :certificate-details (certificate-activate-details->map (.certificateDetails c))
-           :created-at (.createdAt c)}
+  (cond-> {:id (impl/opt-get (.id c)) :active (impl/opt-get (.active c))
+           :certificate-details (certificate-activate-details->map (impl/opt-get (.certificateDetails c)))
+           :created-at (impl/opt-get (.createdAt c))}
     (.isPresent (.name c)) (assoc :name (impl/opt-get (.name c)))))
 
 (defn- certificate-deactivate->map [^CertificateDeactivateResponse c]
-  (cond-> {:id (.id c) :active (.active c)
-           :certificate-details (certificate-deactivate-details->map (.certificateDetails c))
-           :created-at (.createdAt c)}
+  (cond-> {:id (impl/opt-get (.id c)) :active (impl/opt-get (.active c))
+           :certificate-details (certificate-deactivate-details->map (impl/opt-get (.certificateDetails c)))
+           :created-at (impl/opt-get (.createdAt c))}
     (.isPresent (.name c)) (assoc :name (impl/opt-get (.name c)))))
 
 (defn certificate-list
@@ -249,7 +249,7 @@
       (.build)))
 
 (defn- data-retention->map [^ProjectDataRetention d]
-  {:type (impl/->keyword (.type d))})
+  {:type (impl/->keyword (impl/opt-get (.type d)))})
 
 (defn data-retention-retrieve [^OpenAIClient client ^String project-id]
   (impl/with-api-errors
@@ -285,8 +285,8 @@
     (.build b)))
 
 (defn- project-group->map [^ProjectGroup g]
-  {:created-at (.createdAt g) :group-id (.groupId g) :group-name (.groupName g)
-   :group-type (impl/->keyword (.groupType g)) :project-id (.projectId g)})
+  {:created-at (impl/opt-get (.createdAt g)) :group-id (impl/opt-get (.groupId g)) :group-name (impl/opt-get (.groupName g))
+   :group-type (impl/->keyword (impl/opt-get (.groupType g))) :project-id (impl/opt-get (.projectId g))})
 
 (defn group-create [^OpenAIClient client ^String project-id req]
   (impl/with-api-errors
@@ -314,7 +314,7 @@
     (let [^GroupService svc (.groups (projects-service client))
           p (-> (GroupDeleteParams/builder) (.projectId project-id) (.groupId group-id) (.build))
           ^GroupDeleteResponse r (.delete svc p)]
-      {:deleted (.deleted r)})))
+      {:deleted (impl/opt-get (.deleted r))})))
 
 ;; Project group roles
 
@@ -336,30 +336,30 @@
     (.build b)))
 
 (defn- role->map [^Role r]
-  (cond-> {:id (.id r) :name (.name r) :permissions (vec (.permissions r))
-           :predefined-role (.predefinedRole r) :resource-type (.resourceType r)}
+  (cond-> {:id (impl/opt-get (.id r)) :name (impl/opt-get (.name r)) :permissions (vec (impl/opt-get (.permissions r)))
+           :predefined-role (impl/opt-get (.predefinedRole r)) :resource-type (impl/opt-get (.resourceType r))}
     (.isPresent (.description r)) (assoc :description (impl/opt-get (.description r)))))
 
 (defn- group-role-retrieve->map [^com.openai.models.admin.organization.projects.groups.roles.RoleRetrieveResponse r]
-  (cond-> {:id (.id r) :name (.name r) :permissions (vec (.permissions r))
-           :predefined-role (.predefinedRole r) :resource-type (.resourceType r)}
+  (cond-> {:id (impl/opt-get (.id r)) :name (impl/opt-get (.name r)) :permissions (vec (impl/opt-get (.permissions r)))
+           :predefined-role (impl/opt-get (.predefinedRole r)) :resource-type (impl/opt-get (.resourceType r))}
     (.isPresent (.createdAt r)) (assoc :created-at (impl/opt-get (.createdAt r)))
     (.isPresent (.createdBy r)) (assoc :created-by (impl/opt-get (.createdBy r)))
     (.isPresent (.description r)) (assoc :description (impl/opt-get (.description r)))
     (.isPresent (.updatedAt r)) (assoc :updated-at (impl/opt-get (.updatedAt r)))))
 
 (defn- group-role-list->map [^com.openai.models.admin.organization.projects.groups.roles.RoleListResponse r]
-  (cond-> {:id (.id r) :name (.name r) :permissions (vec (.permissions r))
-           :predefined-role (.predefinedRole r) :resource-type (.resourceType r)}
+  (cond-> {:id (impl/opt-get (.id r)) :name (impl/opt-get (.name r)) :permissions (vec (impl/opt-get (.permissions r)))
+           :predefined-role (impl/opt-get (.predefinedRole r)) :resource-type (impl/opt-get (.resourceType r))}
     (.isPresent (.createdAt r)) (assoc :created-at (impl/opt-get (.createdAt r)))
     (.isPresent (.createdBy r)) (assoc :created-by (impl/opt-get (.createdBy r)))
     (.isPresent (.description r)) (assoc :description (impl/opt-get (.description r)))
     (.isPresent (.updatedAt r)) (assoc :updated-at (impl/opt-get (.updatedAt r)))))
 
 (defn- group-role-create->map [^com.openai.models.admin.organization.projects.groups.roles.RoleCreateResponse r]
-  (let [^com.openai.models.admin.organization.projects.groups.roles.RoleCreateResponse$Group g (.group r)]
-    {:group {:id (.id g) :created-at (.createdAt g) :name (.name g) :scim-managed (.scimManaged g)}
-     :role (role->map (.role r))}))
+  (let [^com.openai.models.admin.organization.projects.groups.roles.RoleCreateResponse$Group g (impl/opt-get (.group r))]
+    {:group {:id (impl/opt-get (.id g)) :created-at (impl/opt-get (.createdAt g)) :name (impl/opt-get (.name g)) :scim-managed (impl/opt-get (.scimManaged g))}
+     :role (role->map (impl/opt-get (.role r)))}))
 
 (defn group-role-create [^OpenAIClient client ^String project-id ^String group-id req]
   (impl/with-api-errors
@@ -387,7 +387,7 @@
           p (-> (com.openai.models.admin.organization.projects.groups.roles.RoleDeleteParams/builder)
                 (.projectId project-id) (.groupId group-id) (.roleId role-id) (.build))
           ^com.openai.models.admin.organization.projects.groups.roles.RoleDeleteResponse r (.delete svc p)]
-      {:deleted (.deleted r)})))
+      {:deleted (impl/opt-get (.deleted r))})))
 
 ;; Project user roles
 
@@ -409,7 +409,7 @@
     (.build b)))
 
 (defn- organization-user->map [^OrganizationUser u]
-  (cond-> {:id (.id u) :added-at (.addedAt u)}
+  (cond-> {:id (impl/opt-get (.id u)) :added-at (impl/opt-get (.addedAt u))}
     (.isPresent (.apiKeyLastUsedAt u)) (assoc :api-key-last-used-at (impl/opt-get (.apiKeyLastUsedAt u)))
     (.isPresent (.created u)) (assoc :created (impl/opt-get (.created u)))
     (.isPresent (.developerPersona u)) (assoc :developer-persona (impl/opt-get (.developerPersona u)))
@@ -423,16 +423,16 @@
     (.isPresent (.technicalLevel u)) (assoc :technical-level (impl/opt-get (.technicalLevel u)))))
 
 (defn- user-role-retrieve->map [^com.openai.models.admin.organization.projects.users.roles.RoleRetrieveResponse r]
-  (cond-> {:id (.id r) :name (.name r) :permissions (vec (.permissions r))
-           :predefined-role (.predefinedRole r) :resource-type (.resourceType r)}
+  (cond-> {:id (impl/opt-get (.id r)) :name (impl/opt-get (.name r)) :permissions (vec (impl/opt-get (.permissions r)))
+           :predefined-role (impl/opt-get (.predefinedRole r)) :resource-type (impl/opt-get (.resourceType r))}
     (.isPresent (.createdAt r)) (assoc :created-at (impl/opt-get (.createdAt r)))
     (.isPresent (.createdBy r)) (assoc :created-by (impl/opt-get (.createdBy r)))
     (.isPresent (.description r)) (assoc :description (impl/opt-get (.description r)))
     (.isPresent (.updatedAt r)) (assoc :updated-at (impl/opt-get (.updatedAt r)))))
 
 (defn- user-role-list->map [^com.openai.models.admin.organization.projects.users.roles.RoleListResponse r]
-  (cond-> {:id (.id r) :name (.name r) :permissions (vec (.permissions r))
-           :predefined-role (.predefinedRole r) :resource-type (.resourceType r)}
+  (cond-> {:id (.idOrThrow r) :name (.nameOrThrow r) :permissions (vec (.permissionsOrThrow r))
+           :predefined-role (.predefinedRoleOrThrow r) :resource-type (.resourceTypeOrThrow r)}
     (.isPresent (.createdAt r)) (assoc :created-at (impl/opt-get (.createdAt r)))
     (.isPresent (.createdBy r)) (assoc :created-by (impl/opt-get (.createdBy r)))
     (.isPresent (.description r)) (assoc :description (impl/opt-get (.description r)))
@@ -444,7 +444,7 @@
           (.roles (.users (projects-service client)))
           ^com.openai.models.admin.organization.projects.users.roles.RoleCreateResponse r
           (.create svc (->user-role-create-params project-id user-id req))]
-      {:role (role->map (.role r)) :user (organization-user->map (.user r))})))
+      {:role (role->map (impl/opt-get (.role r))) :user (organization-user->map (impl/opt-get (.user r)))})))
 
 (defn user-role-retrieve [^OpenAIClient client ^String project-id ^String user-id ^String role-id]
   (impl/with-api-errors
@@ -470,7 +470,7 @@
           p (-> (com.openai.models.admin.organization.projects.users.roles.RoleDeleteParams/builder)
                 (.projectId project-id) (.userId user-id) (.roleId role-id) (.build))
           ^com.openai.models.admin.organization.projects.users.roles.RoleDeleteResponse r (.delete svc p)]
-      {:deleted (.deleted r)})))
+      {:deleted (impl/opt-get (.deleted r))})))
 
 ;; Hosted tool permissions
 
@@ -489,11 +489,11 @@
     (.build b)))
 
 (defn- hosted-tool-permission->map [^com.openai.models.admin.organization.projects.hostedtoolpermissions.ProjectHostedToolPermissions p]
-  {:code-interpreter {:enabled (.enabled (.codeInterpreter p))}
-   :file-search {:enabled (.enabled (.fileSearch p))}
-   :image-generation {:enabled (.enabled (.imageGeneration p))}
-   :mcp {:enabled (.enabled (.mcp p))}
-   :web-search {:enabled (.enabled (.webSearch p))}})
+  {:code-interpreter {:enabled (impl/opt-get (.enabled (.codeInterpreterOrThrow p)))}
+   :file-search {:enabled (impl/opt-get (.enabled (.fileSearchOrThrow p)))}
+   :image-generation {:enabled (impl/opt-get (.enabled (.imageGenerationOrThrow p)))}
+   :mcp {:enabled (impl/opt-get (.enabled (.mcpOrThrow p)))}
+   :web-search {:enabled (impl/opt-get (.enabled (.webSearchOrThrow p)))}})
 
 (defn hosted-tool-permission-retrieve [^OpenAIClient client ^String project-id]
   (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.HostedToolPermissionService s (.hostedToolPermissions (projects-service client))]
@@ -505,7 +505,7 @@
 ;; Model permissions
 
 (defn- model-permission->map [^com.openai.models.admin.organization.projects.modelpermissions.ProjectModelPermissions p]
-  {:mode (impl/->keyword (.mode p)) :model-ids (vec (.modelIds p))})
+  {:mode (impl/->keyword (impl/opt-get (.mode p))) :model-ids (vec (impl/opt-get (.modelIds p)))})
 (defn- ->model-permission-update-params [^String project-id {:keys [mode model-ids]}]
   (when-not mode (impl/missing-key! :mode)) (when-not model-ids (impl/missing-key! :model-ids))
   (-> (com.openai.models.admin.organization.projects.modelpermissions.ModelPermissionUpdateParams/builder)
@@ -521,7 +521,7 @@
   (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ModelPermissionService s (.modelPermissions (projects-service client))
                               ^com.openai.models.admin.organization.projects.modelpermissions.ProjectModelPermissionsDeleted r
                               (.delete s (-> (com.openai.models.admin.organization.projects.modelpermissions.ModelPermissionDeleteParams/builder) (.projectId project-id) (.build)))]
-                          {:deleted (.deleted r)})))
+                          {:deleted (impl/opt-get (.deleted r))})))
 
 ;; Rate limits
 
@@ -541,8 +541,8 @@
       (when-some [v (get opts k)] (setter v)))
     (.build b)))
 (defn- rate-limit->map [^com.openai.models.admin.organization.projects.ratelimits.ProjectRateLimit r]
-  (cond-> {:id (.id r) :max-requests-per-1-minute (.maxRequestsPer1Minute r)
-           :max-tokens-per-1-minute (.maxTokensPer1Minute r) :model (.model r)}
+  (cond-> {:id (.idOrThrow r) :max-requests-per-1-minute (.maxRequestsPer1MinuteOrThrow r)
+           :max-tokens-per-1-minute (.maxTokensPer1MinuteOrThrow r) :model (.modelOrThrow r)}
     (.isPresent (.batch1DayMaxInputTokens r)) (assoc :batch-1-day-max-input-tokens (impl/opt-get (.batch1DayMaxInputTokens r)))
     (.isPresent (.maxAudioMegabytesPer1Minute r)) (assoc :max-audio-megabytes-per-1-minute (impl/opt-get (.maxAudioMegabytesPer1Minute r)))
     (.isPresent (.maxImagesPer1Minute r)) (assoc :max-images-per-1-minute (impl/opt-get (.maxImagesPer1Minute r)))
@@ -576,7 +576,7 @@
 (defn role-retrieve [^OpenAIClient client ^String project-id ^String role-id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.RoleService s (.roles (projects-service client))] (role->map (.retrieve s (-> (com.openai.models.admin.organization.projects.roles.RoleRetrieveParams/builder) (.projectId project-id) (.roleId role-id) (.build)))))))
 (defn role-update [^OpenAIClient client ^String project-id ^String role-id opts] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.RoleService s (.roles (projects-service client))] (role->map (.update s (->role-update-params project-id role-id opts))))))
 (defn role-list ([^OpenAIClient client ^String project-id] (role-list client project-id {})) ([^OpenAIClient client ^String project-id opts] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.RoleService s (.roles (projects-service client)) ^com.openai.models.admin.organization.projects.roles.RoleListPage p (.list s (->role-list-params project-id opts))] (mapv role->map (impl/all-pages p))))))
-(defn role-delete [^OpenAIClient client ^String project-id ^String role-id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.RoleService s (.roles (projects-service client)) ^com.openai.models.admin.organization.projects.roles.RoleDeleteResponse r (.delete s (-> (com.openai.models.admin.organization.projects.roles.RoleDeleteParams/builder) (.projectId project-id) (.roleId role-id) (.build)))] {:id (.id r) :deleted (.deleted r)})))
+(defn role-delete [^OpenAIClient client ^String project-id ^String role-id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.RoleService s (.roles (projects-service client)) ^com.openai.models.admin.organization.projects.roles.RoleDeleteResponse r (.delete s (-> (com.openai.models.admin.organization.projects.roles.RoleDeleteParams/builder) (.projectId project-id) (.roleId role-id) (.build)))] {:id (impl/opt-get (.id r)) :deleted (impl/opt-get (.deleted r))})))
 
 ;; Service accounts
 
@@ -596,15 +596,17 @@
     (when expires-in-seconds (.expiresInSeconds b (long expires-in-seconds)))
     (when spend-limit (.spendLimit b (->service-account-create-spend-limit spend-limit)))
     (.build b)))
-(defn- service-account->map [^com.openai.models.admin.organization.projects.serviceaccounts.ProjectServiceAccount a] {:id (.id a) :created-at (.createdAt a) :name (.name a) :role (impl/->keyword (.role a))})
+(defn- service-account->map [^com.openai.models.admin.organization.projects.serviceaccounts.ProjectServiceAccount a]
+  {:id (.idOrThrow a) :created-at (.createdAtOrThrow a) :name (.nameOrThrow a)
+   :role (impl/->keyword (.roleOrThrow a))})
 (defn- service-account-create->map [^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountCreateResponse a]
-  (cond-> {:id (.id a) :created-at (.createdAt a) :name (.name a)}
+  (cond-> {:id (.idOrThrow a) :created-at (.createdAtOrThrow a) :name (.nameOrThrow a)}
     (.isPresent (.apiKey a))
     (assoc :api-key
            (let [^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountCreateResponse$ApiKey k
                  (impl/opt-get (.apiKey a))]
-             (cond-> {:id (.id k) :created-at (.createdAt k)
-                      :name (.name k) :value (.value k)}
+             (cond-> {:id (.idOrThrow k) :created-at (.createdAtOrThrow k)
+                      :name (.nameOrThrow k) :value (.valueOrThrow k)}
                (.isPresent (.expiresAt k))
                (assoc :expires-at (impl/opt-get (.expiresAt k)))
                (.isPresent (.spendLimit k))
@@ -615,7 +617,7 @@
 (defn service-account-retrieve [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client))] (service-account->map (.retrieve s (-> (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountRetrieveParams/builder) (.projectId project-id) (.serviceAccountId id) (.build)))))))
 (defn service-account-update [^OpenAIClient client ^String project-id ^String id {:keys [name role]}] (impl/with-api-errors (let [b (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountUpdateParams/builder) ^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client))] (.projectId b project-id) (.serviceAccountId b id) (when name (.name b ^String name)) (when role (.role b (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountUpdateParams$Role/of (impl/enum-name role)))) (service-account->map (.update s (.build b))))))
 (defn service-account-list ([^OpenAIClient client ^String project-id] (service-account-list client project-id {})) ([^OpenAIClient client ^String project-id opts] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client)) ^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountListPage p (.list s (->service-account-list-params project-id opts))] (mapv service-account->map (impl/all-pages p))))))
-(defn service-account-delete [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client)) ^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountDeleteResponse r (.delete s (-> (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountDeleteParams/builder) (.projectId project-id) (.serviceAccountId id) (.build)))] {:id (.id r) :deleted (.deleted r)})))
+(defn service-account-delete [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.ServiceAccountService s (.serviceAccounts (projects-service client)) ^com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountDeleteResponse r (.delete s (-> (com.openai.models.admin.organization.projects.serviceaccounts.ServiceAccountDeleteParams/builder) (.projectId project-id) (.serviceAccountId id) (.build)))] {:id (impl/opt-get (.id r)) :deleted (impl/opt-get (.deleted r))})))
 
 (defn- ->service-account-api-key-create-params
   ^ApiKeyCreateParams [^String project-id ^String service-account-id
@@ -635,7 +637,7 @@
                          (.build)))))
     (.build b)))
 (defn- service-account-api-key-create-response->map [^ApiKeyCreateResponse a]
-  (cond-> {:id (.id a) :created-at (.createdAt a) :name (.name a) :value (.value a)}
+  (cond-> {:id (.idOrThrow a) :created-at (.createdAtOrThrow a) :name (.nameOrThrow a) :value (.valueOrThrow a)}
     (.isPresent (.expiresAt a)) (assoc :expires-at (impl/opt-get (.expiresAt a)))
     (.isPresent (.spendLimit a))
     (assoc :spend-limit (project-api-key-spend-limit->map (impl/opt-get (.spendLimit a))))))
@@ -666,15 +668,15 @@
       (.notificationChannel b (->spend-limit-notification-channel notification-channel)))
     (.build b)))
 (defn- spend-limit->map [^ProjectSpendLimit a]
-  (cond-> {:currency (impl/->keyword (.currency a)) :enforcement (impl/->keyword (.status (.enforcement a)))
-           :interval (impl/->keyword (.interval a)) :threshold-amount (.thresholdAmount a)}
+  (cond-> {:currency (impl/->keyword (.currencyOrThrow a)) :enforcement (impl/->keyword (.statusOrThrow (.enforcementOrThrow a)))
+           :interval (impl/->keyword (.intervalOrThrow a)) :threshold-amount (.thresholdAmountOrThrow a)}
     (.isPresent (.notificationChannel a))
     (assoc :notification-channel
            (let [^ProjectSpendLimit$NotificationChannel channel (impl/opt-get (.notificationChannel a))]
-             (cond-> {:recipients (vec (.recipients channel))}
+             (cond-> {:recipients (vec (.recipientsOrThrow channel))}
                (.isPresent (.subjectPrefix channel))
                (assoc :subject-prefix (impl/opt-get (.subjectPrefix channel))))))))
-(defn- spend-limit-deleted->map [^ProjectSpendLimitDeleted a] {:deleted (.deleted a)})
+(defn- spend-limit-deleted->map [^ProjectSpendLimitDeleted a] {:deleted (.deletedOrThrow a)})
 (defn spend-limit-retrieve [^OpenAIClient client ^String project-id]
   (impl/with-api-errors (let [^SpendLimitService s (.spendLimit (projects-service client))] (spend-limit->map (.retrieve s project-id)))))
 (defn spend-limit-update [^OpenAIClient client ^String project-id opts]
@@ -793,20 +795,26 @@
                               true (.type (com.openai.core.JsonValue/from (impl/enum-name (:type notification-channel))))
                               (:subject-prefix notification-channel) (.subjectPrefix ^String (:subject-prefix notification-channel))) (.build)))
       (.thresholdAmount (long threshold-amount)) (.build)))
-(defn- spend-alert->map [^com.openai.models.admin.organization.projects.spendalerts.ProjectSpendAlert a] {:id (.id a) :currency (impl/->keyword (.currency a)) :interval (impl/->keyword (.interval a)) :notification-channel {:recipients (vec (.recipients (.notificationChannel a))) :type (impl/json-value->clj (._type (.notificationChannel a)))} :threshold-amount (.thresholdAmount a)})
+(defn- spend-alert->map [^com.openai.models.admin.organization.projects.spendalerts.ProjectSpendAlert a]
+  (let [channel (.notificationChannelOrThrow a)]
+    {:id (.idOrThrow a) :currency (impl/->keyword (.currencyOrThrow a))
+     :interval (impl/->keyword (.intervalOrThrow a))
+     :notification-channel {:recipients (vec (.recipientsOrThrow channel))
+                            :type (impl/json-value->clj (._type channel))}
+     :threshold-amount (.thresholdAmountOrThrow a)}))
 (defn- ->spend-alert-list-params ^com.openai.models.admin.organization.projects.spendalerts.SpendAlertListParams [^String project-id {:keys [after before limit order]}] (let [b (com.openai.models.admin.organization.projects.spendalerts.SpendAlertListParams/builder)] (.projectId b project-id) (when after (.after b ^String after)) (when before (.before b ^String before)) (when limit (.limit b (long limit))) (when order (.order b (com.openai.models.admin.organization.projects.spendalerts.SpendAlertListParams$Order/of (impl/enum-name order)))) (.build b)))
 (defn spend-alert-create [^OpenAIClient client ^String project-id req] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.SpendAlertService s (.spendAlerts (projects-service client))] (spend-alert->map (.create s (->spend-alert-create-params project-id req))))))
 (defn spend-alert-retrieve [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.SpendAlertService s (.spendAlerts (projects-service client))] (spend-alert->map (.retrieve s (-> (com.openai.models.admin.organization.projects.spendalerts.SpendAlertRetrieveParams/builder) (.projectId project-id) (.alertId id) (.build)))))))
 (defn spend-alert-update [^OpenAIClient client ^String project-id ^String id req] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.SpendAlertService s (.spendAlerts (projects-service client))] (spend-alert->map (.update s (->spend-alert-update-params project-id id req))))))
 (defn spend-alert-list ([^OpenAIClient client ^String project-id] (spend-alert-list client project-id {})) ([^OpenAIClient client ^String project-id opts] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.SpendAlertService s (.spendAlerts (projects-service client)) ^com.openai.models.admin.organization.projects.spendalerts.SpendAlertListPage p (.list s (->spend-alert-list-params project-id opts))] (mapv spend-alert->map (impl/all-pages p))))))
-(defn spend-alert-delete [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.SpendAlertService s (.spendAlerts (projects-service client)) ^com.openai.models.admin.organization.projects.spendalerts.ProjectSpendAlertDeleted r (.delete s (-> (com.openai.models.admin.organization.projects.spendalerts.SpendAlertDeleteParams/builder) (.projectId project-id) (.alertId id) (.build)))] {:id (.id r) :deleted (.deleted r)})))
+(defn spend-alert-delete [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.SpendAlertService s (.spendAlerts (projects-service client)) ^com.openai.models.admin.organization.projects.spendalerts.ProjectSpendAlertDeleted r (.delete s (-> (com.openai.models.admin.organization.projects.spendalerts.SpendAlertDeleteParams/builder) (.projectId project-id) (.alertId id) (.build)))] {:id (impl/opt-get (.id r)) :deleted (impl/opt-get (.deleted r))})))
 
 ;; Project users
 
-(defn- user->map [^com.openai.models.admin.organization.projects.users.ProjectUser u] (cond-> {:id (.id u) :added-at (.addedAt u) :role (.role u)} (.isPresent (.email u)) (assoc :email (impl/opt-get (.email u))) (.isPresent (.name u)) (assoc :name (impl/opt-get (.name u)))))
+(defn- user->map [^com.openai.models.admin.organization.projects.users.ProjectUser u] (cond-> {:id (impl/opt-get (.id u)) :added-at (impl/opt-get (.addedAt u)) :role (impl/opt-get (.role u))} (.isPresent (.email u)) (assoc :email (impl/opt-get (.email u))) (.isPresent (.name u)) (assoc :name (impl/opt-get (.name u)))))
 (defn- ->user-list-params ^com.openai.models.admin.organization.projects.users.UserListParams [^String project-id {:keys [after limit]}] (let [b (com.openai.models.admin.organization.projects.users.UserListParams/builder)] (.projectId b project-id) (when after (.after b ^String after)) (when limit (.limit b (long limit))) (.build b)))
 (defn user-create [^OpenAIClient client ^String project-id {:keys [role email user-id]}] (when-not role (impl/missing-key! :role)) (impl/with-api-errors (let [b (com.openai.models.admin.organization.projects.users.UserCreateParams/builder) ^com.openai.services.blocking.admin.organization.projects.UserService s (.users (projects-service client))] (.projectId b project-id) (.role b ^String role) (when email (.email b ^String email)) (when user-id (.userId b ^String user-id)) (user->map (.create s (.build b))))))
 (defn user-retrieve [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.UserService s (.users (projects-service client))] (user->map (.retrieve s (-> (com.openai.models.admin.organization.projects.users.UserRetrieveParams/builder) (.projectId project-id) (.userId id) (.build)))))))
 (defn user-update [^OpenAIClient client ^String project-id ^String id {:keys [role]}] (impl/with-api-errors (let [b (com.openai.models.admin.organization.projects.users.UserUpdateParams/builder) ^com.openai.services.blocking.admin.organization.projects.UserService s (.users (projects-service client))] (.projectId b project-id) (.userId b id) (when role (.role b ^String role)) (user->map (.update s (.build b))))))
 (defn user-list ([^OpenAIClient client ^String project-id] (user-list client project-id {})) ([^OpenAIClient client ^String project-id opts] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.UserService s (.users (projects-service client)) ^com.openai.models.admin.organization.projects.users.UserListPage p (.list s (->user-list-params project-id opts))] (mapv user->map (impl/all-pages p))))))
-(defn user-delete [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.UserService s (.users (projects-service client)) ^com.openai.models.admin.organization.projects.users.UserDeleteResponse r (.delete s (-> (com.openai.models.admin.organization.projects.users.UserDeleteParams/builder) (.projectId project-id) (.userId id) (.build)))] {:id (.id r) :deleted (.deleted r)})))
+(defn user-delete [^OpenAIClient client ^String project-id ^String id] (impl/with-api-errors (let [^com.openai.services.blocking.admin.organization.projects.UserService s (.users (projects-service client)) ^com.openai.models.admin.organization.projects.users.UserDeleteResponse r (.delete s (-> (com.openai.models.admin.organization.projects.users.UserDeleteParams/builder) (.projectId project-id) (.userId id) (.build)))] {:id (impl/opt-get (.id r)) :deleted (impl/opt-get (.deleted r))})))

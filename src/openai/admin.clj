@@ -43,7 +43,7 @@
   (.organization (.admin client)))
 
 (defn- organization-profile->map [^OrganizationProfile profile]
-  (cond-> {:id (.id profile) :created-at (.createdAt profile) :personal (.personal profile)}
+  (cond-> {:id (.idOrThrow profile) :created-at (.createdAtOrThrow profile) :personal (.personalOrThrow profile)}
     (.isPresent (.name profile)) (assoc :name (impl/opt-get (.name profile)))
     (.isPresent (.description profile)) (assoc :description (impl/opt-get (.description profile)))
     (.isPresent (.title profile)) (assoc :title (impl/opt-get (.title profile)))))
@@ -88,7 +88,7 @@
                                    (->api-key-settings-update-params opts)))))
 
 (defn- service-tier-settings->map [^OrganizationServiceTierSettings settings]
-  {:enabled-tiers (let [tiers (.enabledTiers settings)]
+  {:enabled-tiers (let [tiers (.enabledTiersOrThrow settings)]
                     (if (.isAll tiers) :all
                         (mapv #(impl/->keyword (str %))
                               (.asProjectOptionalService tiers))))})
@@ -141,13 +141,13 @@
     (.build b)))
 
 (defn- external-key->map [^ExternalKey key]
-  (cond-> {:id (.id key)
-           :api-project-ids (vec (.apiProjectIds key))
-           :created-at (.createdAt key)
-           :name (.name key)
-           :object (.object_ key)
-           :type (.type key)
-           :workspace-id (.workspaceId key)}
+  (cond-> {:id (.idOrThrow key)
+           :api-project-ids (vec (.apiProjectIdsOrThrow key))
+           :created-at (.createdAtOrThrow key)
+           :name (.nameOrThrow key)
+           :object (.object_OrThrow key)
+           :type (.typeOrThrow key)
+           :workspace-id (.workspaceIdOrThrow key)}
     (.isPresent (.audience key)) (assoc :audience (impl/opt-get (.audience key)))
     (.isPresent (.externalId key)) (assoc :external-id (impl/opt-get (.externalId key)))
     (.isPresent (.keyName key)) (assoc :key-name (impl/opt-get (.keyName key)))
@@ -396,12 +396,12 @@
        (mapv federation-rule->map (impl/all-pages page))))))
 
 (defn- external-storage->map [^ExternalStorageConfiguration configuration]
-  {:id (.id configuration)
-   :created-at (.createdAt configuration)
-   :geography (.geography configuration)
-   :project-id (.projectId configuration)
-   :provider (keywordize-types (impl/sdk-object->clj (.provider configuration)))
-   :status (impl/->keyword (.asString (.status configuration)))})
+  {:id (.idOrThrow configuration)
+   :created-at (.createdAtOrThrow configuration)
+   :geography (.geographyOrThrow configuration)
+   :project-id (.projectIdOrThrow configuration)
+   :provider (keywordize-types (impl/sdk-object->clj (.providerOrThrow configuration)))
+   :status (impl/->keyword (.asString (.statusOrThrow configuration)))})
 
 (defn external-storage-create [^OpenAIClient client req]
   (impl/with-api-errors
@@ -499,7 +499,7 @@
     (when limit (.limit b (long limit))) (when after (.after b ^String after))
     (when before (.before b ^String before)) (.build b)))
 (defn- audit-log->map [^AuditLogListResponse a]
-  (cond-> {:id (.id a) :effective-at (.effectiveAt a) :type (impl/->keyword (.type a))}
+  (cond-> {:id (.idOrThrow a) :effective-at (.effectiveAtOrThrow a) :type (impl/->keyword (.typeOrThrow a))}
     (.isPresent (.externalStorageRegistered a))
     (assoc :external-storage-registered
            (keywordize-types
@@ -587,8 +587,8 @@
     (when order (.order b (GroupListParams$Order/of (impl/enum-name order))))
     (.build b)))
 (defn- group->map [^Group g]
-  {:id (.id g) :created-at (.createdAt g) :group-type (impl/->keyword (.groupType g))
-   :is-scim-managed (.isScimManaged g) :name (.name g)})
+  {:id (.idOrThrow g) :created-at (.createdAtOrThrow g) :group-type (impl/->keyword (.groupTypeOrThrow g))
+   :is-scim-managed (.isScimManagedOrThrow g) :name (.nameOrThrow g)})
 (defn- group-update->map [^GroupUpdateResponse g]
   {:id (.id g) :created-at (.createdAt g) :is-scim-managed (.isScimManaged g) :name (.name g)})
 (defn group-create [^OpenAIClient client req]
@@ -613,7 +613,7 @@
   (let [b (InviteListParams/builder)] (when after (.after b ^String after)) (when limit (.limit b (long limit))) (.build b)))
 (defn- invite-project->map [^Invite$Project p] {:id (.id p) :role (impl/->keyword (.role p))})
 (defn- invite->map [^Invite i]
-  (cond-> {:id (.id i) :created-at (.createdAt i) :email (.email i) :projects (mapv invite-project->map (.projects i)) :role (impl/->keyword (.role i)) :status (impl/->keyword (.status i))}
+  (cond-> {:id (.idOrThrow i) :created-at (.createdAtOrThrow i) :email (.emailOrThrow i) :projects (mapv invite-project->map (.projectsOrThrow i)) :role (impl/->keyword (.roleOrThrow i)) :status (impl/->keyword (.statusOrThrow i))}
     (.isPresent (.acceptedAt i)) (assoc :accepted-at (impl/opt-get (.acceptedAt i)))
     (.isPresent (.expiresAt i)) (assoc :expires-at (impl/opt-get (.expiresAt i)))))
 (defn invite-create [^OpenAIClient client req] (impl/with-api-errors (let [^InviteService s (.invites (organization client))] (invite->map (.create s (->invite-create-params req))))))
@@ -637,7 +637,7 @@
     (when limit (.limit b (long limit)))
     (.build b)))
 (defn- project->map [^Project p]
-  (cond-> {:id (.id p) :created-at (.createdAt p)}
+  (cond-> {:id (.idOrThrow p) :created-at (.createdAtOrThrow p)}
     (.isPresent (.archivedAt p)) (assoc :archived-at (impl/opt-get (.archivedAt p)))
     (.isPresent (.externalKeyId p)) (assoc :external-key-id (impl/opt-get (.externalKeyId p)))
     (.isPresent (.name p)) (assoc :name (impl/opt-get (.name p)))
@@ -713,11 +713,11 @@
     (when limit (.limit b (long limit)))
     (when order (.order b (SpendAlertListParams$Order/of (impl/enum-name order)))) (.build b)))
 (defn- spend-alert-channel->map [^OrganizationSpendAlert$NotificationChannel c]
-  (cond-> {:recipients (vec (.recipients c)) :type (impl/json-value->clj (._type c))}
+  (cond-> {:recipients (vec (.recipientsOrThrow c)) :type (impl/json-value->clj (._type c))}
     (.isPresent (.subjectPrefix c)) (assoc :subject-prefix (impl/opt-get (.subjectPrefix c)))))
 (defn- spend-alert->map [^OrganizationSpendAlert a]
-  {:id (.id a) :currency (impl/->keyword (.currency a)) :interval (impl/->keyword (.interval a))
-   :notification-channel (spend-alert-channel->map (.notificationChannel a)) :threshold-amount (.thresholdAmount a)})
+  {:id (.idOrThrow a) :currency (impl/->keyword (.currencyOrThrow a)) :interval (impl/->keyword (.intervalOrThrow a))
+   :notification-channel (spend-alert-channel->map (.notificationChannelOrThrow a)) :threshold-amount (.thresholdAmountOrThrow a)})
 (defn spend-alert-create [^OpenAIClient client req] (impl/with-api-errors (let [^SpendAlertService s (.spendAlerts (organization client))] (spend-alert->map (.create s (->spend-alert-create-params req))))))
 (defn spend-alert-retrieve [^OpenAIClient client ^String alert-id] (impl/with-api-errors (let [^SpendAlertService s (.spendAlerts (organization client))] (spend-alert->map (.retrieve s alert-id)))))
 (defn spend-alert-update [^OpenAIClient client ^String alert-id opts] (impl/with-api-errors (let [^SpendAlertService s (.spendAlerts (organization client))] (spend-alert->map (.update s (->spend-alert-update-params alert-id opts))))))
@@ -749,15 +749,15 @@
       (.notificationChannel b (->spend-limit-notification-channel notification-channel)))
     (.build b)))
 (defn- spend-limit->map [^OrganizationSpendLimit a]
-  (cond-> {:currency (impl/->keyword (.currency a)) :enforcement (impl/->keyword (.status (.enforcement a)))
-           :interval (impl/->keyword (.interval a)) :threshold-amount (.thresholdAmount a)}
+  (cond-> {:currency (impl/->keyword (.currencyOrThrow a)) :enforcement (impl/->keyword (.statusOrThrow (.enforcementOrThrow a)))
+           :interval (impl/->keyword (.intervalOrThrow a)) :threshold-amount (.thresholdAmountOrThrow a)}
     (.isPresent (.notificationChannel a))
     (assoc :notification-channel
            (let [^OrganizationSpendLimit$NotificationChannel channel (impl/opt-get (.notificationChannel a))]
-             (cond-> {:recipients (vec (.recipients channel))}
+             (cond-> {:recipients (vec (.recipientsOrThrow channel))}
                (.isPresent (.subjectPrefix channel))
                (assoc :subject-prefix (impl/opt-get (.subjectPrefix channel))))))))
-(defn- spend-limit-deleted->map [^OrganizationSpendLimitDeleted a] {:deleted (.deleted a)})
+(defn- spend-limit-deleted->map [^OrganizationSpendLimitDeleted a] {:deleted (.deletedOrThrow a)})
 (defn spend-limit-retrieve [^OpenAIClient client]
   (impl/with-api-errors (let [^SpendLimitService s (.spendLimit (organization client))] (spend-limit->map (.retrieve s)))))
 (defn spend-limit-update [^OpenAIClient client opts]
@@ -986,12 +986,12 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-audio-speeches-bucket->map [^com.openai.models.admin.organization.usage.UsageAudioSpeechesResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageAudioSpeechesResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-audio-speeches-result->map (.asOrganizationUsageAudioSpeeches r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-audio-speeches [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1021,12 +1021,12 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-audio-transcriptions-bucket->map [^com.openai.models.admin.organization.usage.UsageAudioTranscriptionsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageAudioTranscriptionsResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-audio-transcriptions-result->map (.asOrganizationUsageAudioTranscriptions r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-audio-transcriptions [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1050,12 +1050,12 @@
   (cond-> {:num-sessions (.numSessions r)}
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))))
 (defn- usage-code-interpreter-sessions-bucket->map [^com.openai.models.admin.organization.usage.UsageCodeInterpreterSessionsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCodeInterpreterSessionsResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-code-interpreter-sessions-result->map (.asOrganizationUsageCodeInterpreterSessions r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-code-interpreter-sessions [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1080,7 +1080,7 @@
     (when (some? batch) (.batch b (boolean batch)))
     (.build b)))
 (defn- usage-completions-result->map [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data$Result$OrganizationUsageCompletionsResult r]
-  (cond-> {:input-tokens (.inputTokens r) :num-model-requests (.numModelRequests r) :output-tokens (.outputTokens r)}
+  (cond-> {:input-tokens (.inputTokensOrThrow r) :num-model-requests (.numModelRequestsOrThrow r) :output-tokens (.outputTokensOrThrow r)}
     (.isPresent (.apiKeyId r)) (assoc :api-key-id (impl/opt-get (.apiKeyId r)))
     (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (str (impl/opt-get (.apiSource r)))) )
     (.isPresent (.batch r)) (assoc :batch (impl/opt-get (.batch r)))
@@ -1094,8 +1094,8 @@
     (.isPresent (.serviceTier r)) (assoc :service-tier (impl/opt-get (.serviceTier r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-completions-bucket->map [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data$Result r] (usage-completions-result->map (.asOrganizationUsageCompletions r))) (.results bucket))})
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data$Result r] (usage-completions-result->map (.asOrganizationUsageCompletions r))) (.resultsOrThrow bucket))})
 (defn usage-completions [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1131,8 +1131,8 @@
     (.isPresent (.quantity r)) (assoc :quantity (impl/opt-get (.quantity r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-costs-bucket->map [^com.openai.models.admin.organization.usage.UsageCostsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCostsResponse$Data$Result r] (usage-costs-result->map (.asOrganizationCosts r))) (.results bucket))})
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
+   :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCostsResponse$Data$Result r] (usage-costs-result->map (.asOrganizationCosts r))) (.resultsOrThrow bucket))})
 (defn usage-costs
   "List organization usage costs.
 
@@ -1165,8 +1165,8 @@
     (when user-ids (.userIds b ^java.util.List user-ids))
     (.build b)))
 (defn- usage-decisions-result->map [^com.openai.models.admin.organization.usage.UsageDecisionsResponse$Data$Result r]
-  (cond-> {:input-tokens (.inputTokens r) :output-tokens (.outputTokens r)
-           :num-model-requests (.numModelRequests r)}
+  (cond-> {:input-tokens (.inputTokensOrThrow r) :output-tokens (.outputTokensOrThrow r)
+           :num-model-requests (.numModelRequestsOrThrow r)}
     (.isPresent (.apiKeyId r)) (assoc :api-key-id (impl/opt-get (.apiKeyId r)))
     (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (.asString ^com.openai.models.admin.organization.usage.UsageDecisionsResponse$Data$Result$ApiSource (impl/opt-get (.apiSource r)))))
     (.isPresent (.batch r)) (assoc :batch (impl/opt-get (.batch r)))
@@ -1188,8 +1188,8 @@
     (.isPresent (.serviceTier r)) (assoc :service-tier (impl/opt-get (.serviceTier r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-decisions-bucket->map [^com.openai.models.admin.organization.usage.UsageDecisionsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
-   :results (mapv usage-decisions-result->map (.results bucket))})
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
+   :results (mapv usage-decisions-result->map (.resultsOrThrow bucket))})
 (defn usage-decisions
   "Return organization Decisions usage buckets. Opts accepts `:start-time`,
   `:end-time`, `:bucket-width`, `:group-by`, `:limit`, `:page`, `:batch`,
@@ -1223,12 +1223,12 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-embeddings-bucket->map [^com.openai.models.admin.organization.usage.UsageEmbeddingsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageEmbeddingsResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-embeddings-result->map (.asOrganizationUsageEmbeddings r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-embeddings [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1257,12 +1257,12 @@
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))
     (.isPresent (.vectorStoreId r)) (assoc :vector-store-id (impl/opt-get (.vectorStoreId r)))))
 (defn- usage-file-search-calls-bucket->map [^com.openai.models.admin.organization.usage.UsageFileSearchCallsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageFileSearchCallsResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-file-search-calls-result->map (.asOrganizationUsageFileSearches r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-file-search-calls [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1294,12 +1294,12 @@
     (.isPresent (.source r)) (assoc :source (impl/opt-get (.source r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-images-bucket->map [^com.openai.models.admin.organization.usage.UsageImagesResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageImagesResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-images-result->map (.asOrganizationUsageImages r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-images [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1329,12 +1329,12 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-moderations-bucket->map [^com.openai.models.admin.organization.usage.UsageModerationsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageModerationsResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-moderations-result->map (.asOrganizationUsageModerations r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-moderations [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1358,12 +1358,12 @@
   (cond-> {:usage-bytes (.usageBytes r)}
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))))
 (defn- usage-vector-stores-bucket->map [^com.openai.models.admin.organization.usage.UsageVectorStoresResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageVectorStoresResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-vector-stores-result->map (.asOrganizationUsageVectorStores r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-vector-stores [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
@@ -1395,12 +1395,12 @@
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
 (defn- usage-web-search-calls-bucket->map [^com.openai.models.admin.organization.usage.UsageWebSearchCallsResponse$Data bucket]
-  {:start-time (.startTime bucket) :end-time (.endTime bucket)
+  {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageWebSearchCallsResponse$Data$Result r]
                     (if (.isOrganizationUsageCompletions r)
                       (usage-completion-window-result->map (.asOrganizationUsageCompletions r))
                       (usage-web-search-calls-result->map (.asOrganizationUsageWebSearches r))))
-                  (.results bucket))})
+                  (.resultsOrThrow bucket))})
 (defn usage-web-search-calls [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]

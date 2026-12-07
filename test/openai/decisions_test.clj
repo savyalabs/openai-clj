@@ -16,26 +16,26 @@
                                  {:value true :description "boolean"}]}
                       {:type :score :instructions "Score" :name "score"
                        :levels [{:label "low" :description "low score"}]}]})
-        questions (.questions params)
+        questions (impl/opt-get (.questions params))
         predicate (.asPredicate (first questions))
         choice (.asChoice (second questions))
         score (.asScore (nth questions 2))]
-    (is (= "gpt-5" (.model params)))
-    (is (= "Classify this" (.asString (.input params))))
+    (is (= "gpt-5" (impl/opt-get (.model params))))
+    (is (= "Classify this" (.asString (impl/opt-get (.input params)))))
     (is (= "user_1" (impl/opt-get (.safetyIdentifier params))))
     (is (.isPredicate (first questions)))
-    (is (= "Is it safe?" (.asString (.instructions predicate))))
+    (is (= "Is it safe?" (.asString (impl/opt-get (.instructions predicate)))))
     (is (= "safe" (impl/opt-get (.name predicate))))
     (is (.isChoice (second questions)))
-    (is (= "Choose" (.asString (.instructions choice))))
+    (is (= "Choose" (.asString (impl/opt-get (.instructions choice)))))
     (is (= "choice" (impl/opt-get (.name choice))))
-    (is (= "yes" (.asString (.value (first (.choices choice))))))
-    (is (= true (.asBool (.value (second (.choices choice))))))
+    (is (= "yes" (.asString (impl/opt-get (.value (first (impl/opt-get (.choices choice))))))))
+    (is (= true (.asBool (impl/opt-get (.value (second (impl/opt-get (.choices choice))))))))
     (is (.isScore (nth questions 2)))
-    (is (= "Score" (.asString (.instructions score))))
+    (is (= "Score" (.asString (impl/opt-get (.instructions score)))))
     (is (= "score" (impl/opt-get (.name score))))
-    (is (= "low" (.label (first (.levels score)))))
-    (is (= "low score" (impl/opt-get (.description (first (.levels score))))))))
+    (is (= "low" (impl/opt-get (.label (first (impl/opt-get (.levels score)))))))
+    (is (= "low score" (impl/opt-get (.description (first (impl/opt-get (.levels score)))))))))
 
 (deftest decisions-create-builds-params-on-4-91
   (let [^DecisionCreateParams params
@@ -45,15 +45,15 @@
                                              {:type :input-image :image-url "https://example.com/a.png"
                                               :detail :high}]}]
           :questions [{:type :predicate :instructions "safe?"}]})
-        item (first (.asDecisionInputItems (.input params)))
+        item (first (.asDecisionInputItems (impl/opt-get (.input params))))
         message (.asUser (.asDecisionInputMessage item))
-        parts (.asParts (.content message))]
+        parts (.asParts (impl/opt-get (.content message)))]
     (is (.isDecisionInputMessage item))
     (is (= "user" (.convert (._role message) String)))
     (is (.isInputText (first parts)))
-    (is (= "look" (.text (.asInputText (first parts)))))
+    (is (= "look" (impl/opt-get (.text (.asInputText (first parts))))))
     (is (.isInputImage (second parts)))
-    (is (= "https://example.com/a.png" (.imageUrl (.asInputImage (second parts)))))
+    (is (= "https://example.com/a.png" (impl/opt-get (.imageUrl (.asInputImage (second parts))))))
     (is (= "high" (.asString (impl/opt-get (.detail (.asInputImage (second parts)))))))))
 
 (deftest decisions-create-builds-tool-history-items-on-4-91
@@ -68,14 +68,14 @@
                   {:type :function-call-output :id "fco_1" :call-id "call_1"
                    :output "sunny" :status :completed}]
           :questions [{:type :predicate :instructions "Is it useful?"}]})
-        items (.asDecisionInputItems (.input params))]
+        items (.asDecisionInputItems (impl/opt-get (.input params)))]
     (is (.isDeveloper (.asDecisionInputMessage (first items))))
     (is (.isSystem (.asDecisionInputMessage (second items))))
     (is (.isAssistant (.asDecisionInputMessage (nth items 2))))
     (is (.isFunctionCall (nth items 3)))
-    (is (= "weather" (.name (.asFunctionCall (nth items 3)))))
+    (is (= "weather" (impl/opt-get (.name (.asFunctionCall (nth items 3))))))
     (is (.isFunctionCallOutput (nth items 4)))
-    (is (= "sunny" (.asString (.output (.asFunctionCallOutput (nth items 4))))))))
+    (is (= "sunny" (.asString (impl/opt-get (.output (.asFunctionCallOutput (nth items 4)))))))))
 
 (deftest converts-decision-result
   (let [^Decision decision
@@ -124,7 +124,7 @@
         result (openai.decisions/create
                 client {:model "gpt-5" :input "Classify this"
                         :questions [{:type :predicate :instructions "Is it safe?" :name "safe"}]})]
-    (is (= "gpt-5" (.model ^DecisionCreateParams @captured)))
+    (is (= "gpt-5" (impl/opt-get (.model ^DecisionCreateParams @captured))))
     (is (= {:model "gpt-5"
             :answers [{:type :predicate :name "safe" :probability 0.9}]
             :usage {:input-tokens 1 :input-tokens-details {:cached-tokens 0 :cache-write-tokens 0}

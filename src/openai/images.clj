@@ -18,6 +18,7 @@
                                       ImageEditParams$Complexity
                                       ImageEditParams$Image
                                       ImageEditParams$InputFidelity
+                                      ImageEditParams$Moderation
                                       ImageEditParams$OutputFormat
                                       ImageEditParams$Quality
                                       ImageEditParams$ResponseFormat
@@ -168,7 +169,7 @@
 
 (defn- ->edit-params ^ImageEditParams
   [{:keys [image filename markup markup-filename mask mask-filename prompt model n size response-format
-           background input-fidelity output-compression output-format
+           background input-fidelity moderation output-compression output-format
            partial-images quality safety-identifier user complexity frame-count frame-duration-ms svg]}]
   (when-not image (impl/missing-key! :image))
   (when-not prompt (impl/missing-key! :prompt))
@@ -183,6 +184,7 @@
     (when response-format (.responseFormat b (ImageEditParams$ResponseFormat/of (impl/enum-name response-format))))
     (when background (.background b (ImageEditParams$Background/of (impl/enum-name background))))
     (when input-fidelity (.inputFidelity b (ImageEditParams$InputFidelity/of (impl/enum-name input-fidelity))))
+    (when moderation (.moderation b (ImageEditParams$Moderation/of (impl/enum-name moderation))))
     (when output-compression (.outputCompression b (long output-compression)))
     (when output-format (.outputFormat b (ImageEditParams$OutputFormat/of (impl/enum-name output-format))))
     (when partial-images (.partialImages b (long partial-images)))
@@ -216,49 +218,49 @@
 (defn- token-details->map [details]
   (condp instance? details
     ImagesResponse$Usage$InputTokensDetails
-    {:image-tokens (.imageTokens ^ImagesResponse$Usage$InputTokensDetails details)
-     :text-tokens (.textTokens ^ImagesResponse$Usage$InputTokensDetails details)}
+    {:image-tokens (impl/opt-get (.imageTokens ^ImagesResponse$Usage$InputTokensDetails details))
+     :text-tokens (impl/opt-get (.textTokens ^ImagesResponse$Usage$InputTokensDetails details))}
     ImagesResponse$Usage$OutputTokensDetails
-    {:image-tokens (.imageTokens ^ImagesResponse$Usage$OutputTokensDetails details)
-     :text-tokens (.textTokens ^ImagesResponse$Usage$OutputTokensDetails details)}))
+    {:image-tokens (impl/opt-get (.imageTokens ^ImagesResponse$Usage$OutputTokensDetails details))
+     :text-tokens (impl/opt-get (.textTokens ^ImagesResponse$Usage$OutputTokensDetails details))}))
 
 (defn- usage->map [^ImagesResponse$Usage usage]
-  (cond-> {:input-tokens (.inputTokens usage)
-           :input-tokens-details (token-details->map (.inputTokensDetails usage))
-           :output-tokens (.outputTokens usage)
-           :total-tokens (.totalTokens usage)}
+  (cond-> {:input-tokens (impl/opt-get (.inputTokens usage))
+           :input-tokens-details (token-details->map (impl/opt-get (.inputTokensDetails usage)))
+           :output-tokens (impl/opt-get (.outputTokens usage))
+           :total-tokens (impl/opt-get (.totalTokens usage))}
     (.isPresent (.outputTokensDetails usage))
     (assoc :output-tokens-details
            (token-details->map (impl/opt-get (.outputTokensDetails usage))))))
 
 (defn- svg-usage->map [^ImagesResponse$SvgUsage usage]
-  {:model (.model usage)
-   :input-tokens (.inputTokens usage)
-   :output-tokens (.outputTokens usage)
-   :reasoning-tokens (.reasoningTokens usage)
-   :total-tokens (.totalTokens usage)})
+  {:model (impl/opt-get (.model usage))
+   :input-tokens (impl/opt-get (.inputTokens usage))
+   :output-tokens (impl/opt-get (.outputTokens usage))
+   :reasoning-tokens (impl/opt-get (.reasoningTokens usage))
+   :total-tokens (impl/opt-get (.totalTokens usage))})
 
 (defn- event-usage->map [usage]
   (condp instance? usage
     ImageGenCompletedEvent$Usage
     (let [^ImageGenCompletedEvent$Usage u usage
-          ^ImageGenCompletedEvent$Usage$InputTokensDetails d (.inputTokensDetails u)]
-      {:input-tokens (.inputTokens u)
-       :input-tokens-details {:image-tokens (.imageTokens d)
-                              :text-tokens (.textTokens d)}
-       :output-tokens (.outputTokens u)
-       :total-tokens (.totalTokens u)})
+          ^ImageGenCompletedEvent$Usage$InputTokensDetails d (impl/opt-get (.inputTokensDetails u))]
+      {:input-tokens (impl/opt-get (.inputTokens u))
+       :input-tokens-details {:image-tokens (impl/opt-get (.imageTokens d))
+                              :text-tokens (impl/opt-get (.textTokens d))}
+       :output-tokens (impl/opt-get (.outputTokens u))
+       :total-tokens (impl/opt-get (.totalTokens u))})
     ImageEditCompletedEvent$Usage
     (let [^ImageEditCompletedEvent$Usage u usage
-          ^ImageEditCompletedEvent$Usage$InputTokensDetails d (.inputTokensDetails u)]
-      {:input-tokens (.inputTokens u)
-       :input-tokens-details {:image-tokens (.imageTokens d)
-                              :text-tokens (.textTokens d)}
-       :output-tokens (.outputTokens u)
-       :total-tokens (.totalTokens u)})))
+          ^ImageEditCompletedEvent$Usage$InputTokensDetails d (impl/opt-get (.inputTokensDetails u))]
+      {:input-tokens (impl/opt-get (.inputTokens u))
+       :input-tokens-details {:image-tokens (impl/opt-get (.imageTokens d))
+                              :text-tokens (impl/opt-get (.textTokens d))}
+       :output-tokens (impl/opt-get (.outputTokens u))
+       :total-tokens (impl/opt-get (.totalTokens u))})))
 
 (defn- images-response->map [^ImagesResponse response]
-  (cond-> {:created (.created response)}
+  (cond-> {:created (impl/opt-get (.created response))}
     (.isPresent (.data response))
     (assoc :data (mapv image->map (impl/opt-get (.data response))))
     (.isPresent (.background response))
@@ -280,37 +282,37 @@
   (condp instance? event
     ImageGenPartialImageEvent
     (let [^ImageGenPartialImageEvent e event]
-      {:type :partial-image :index (.partialImageIndex e) :b64-json (.b64Json e)
-       :created-at (.createdAt e) :background (impl/->keyword (.asString (.background e)))
-       :output-format (impl/->keyword (.asString (.outputFormat e)))
-       :quality (impl/->keyword (.asString (.quality e))) :size (impl/->keyword (.asString (.size e)))})
+      {:type :partial-image :index (impl/opt-get (.partialImageIndex e)) :b64-json (impl/opt-get (.b64Json e))
+       :created-at (.createdAtOrThrow e) :background (impl/->keyword (.asString (.backgroundOrThrow e)))
+       :output-format (impl/->keyword (.asString (.outputFormatOrThrow e)))
+       :quality (impl/->keyword (.asString (.qualityOrThrow e))) :size (impl/->keyword (.asString (.sizeOrThrow e)))})
     ImageEditPartialImageEvent
     (let [^ImageEditPartialImageEvent e event]
-      {:type :partial-image :index (.partialImageIndex e) :b64-json (.b64Json e)
-       :created-at (.createdAt e) :background (impl/->keyword (.asString (.background e)))
-       :output-format (impl/->keyword (.asString (.outputFormat e)))
-       :quality (impl/->keyword (.asString (.quality e))) :size (impl/->keyword (.asString (.size e)))})))
+      {:type :partial-image :index (impl/opt-get (.partialImageIndex e)) :b64-json (impl/opt-get (.b64Json e))
+       :created-at (.createdAtOrThrow e) :background (impl/->keyword (.asString (.backgroundOrThrow e)))
+       :output-format (impl/->keyword (.asString (.outputFormatOrThrow e)))
+       :quality (impl/->keyword (.asString (.qualityOrThrow e))) :size (impl/->keyword (.asString (.sizeOrThrow e)))})))
 
 (defn- completed-event->map [event]
   (condp instance? event
     ImageGenCompletedEvent
     (let [^ImageGenCompletedEvent e event]
-      (cond-> {:type :completed :b64-json (.b64Json e) :created-at (.createdAt e)
-               :background (impl/->keyword (.asString (.background e)))
-               :output-format (impl/->keyword (.asString (.outputFormat e)))
-               :quality (impl/->keyword (.asString (.quality e)))
-               :size (impl/->keyword (.asString (.size e)))
-               :usage (event-usage->map (.usage e))}
+      (cond-> {:type :completed :b64-json (impl/opt-get (.b64Json e)) :created-at (impl/opt-get (.createdAt e))
+               :background (impl/->keyword (.asString (.backgroundOrThrow e)))
+               :output-format (impl/->keyword (.asString (.outputFormatOrThrow e)))
+               :quality (impl/->keyword (.asString (.qualityOrThrow e)))
+               :size (impl/->keyword (.asString (.sizeOrThrow e)))
+               :usage (event-usage->map (impl/opt-get (.usage e)))}
         (.isPresent (.safetyIdentifier e))
         (assoc :safety-identifier (impl/opt-get (.safetyIdentifier e)))))
     ImageEditCompletedEvent
     (let [^ImageEditCompletedEvent e event]
-      (cond-> {:type :completed :b64-json (.b64Json e) :created-at (.createdAt e)
-               :background (impl/->keyword (.asString (.background e)))
-               :output-format (impl/->keyword (.asString (.outputFormat e)))
-               :quality (impl/->keyword (.asString (.quality e)))
-               :size (impl/->keyword (.asString (.size e)))
-               :usage (event-usage->map (.usage e))}
+      (cond-> {:type :completed :b64-json (impl/opt-get (.b64Json e)) :created-at (impl/opt-get (.createdAt e))
+               :background (impl/->keyword (.asString (.backgroundOrThrow e)))
+               :output-format (impl/->keyword (.asString (.outputFormatOrThrow e)))
+               :quality (impl/->keyword (.asString (.qualityOrThrow e)))
+               :size (impl/->keyword (.asString (.sizeOrThrow e)))
+               :usage (event-usage->map (impl/opt-get (.usage e)))}
         (.isPresent (.safetyIdentifier e))
         (assoc :safety-identifier (impl/opt-get (.safetyIdentifier e)))))))
 

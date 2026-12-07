@@ -1055,67 +1055,67 @@
   (cond
     (.isUrlCitation a) (let [^ResponseOutputText$Annotation$UrlCitation u (.asUrlCitation a)]
                          {:type :url-citation
-                          :url (.url u)
-                          :title (.title u)
-                          :start-index (.startIndex u)
-                          :end-index (.endIndex u)})
+                          :url (impl/opt-get (.url u))
+                          :title (impl/opt-get (.title u))
+                          :start-index (impl/opt-get (.startIndex u))
+                          :end-index (impl/opt-get (.endIndex u))})
     (.isFileCitation a) (let [^ResponseOutputText$Annotation$FileCitation f (.asFileCitation a)]
                           {:type :file-citation
-                           :file-id (.fileId f)
-                           :filename (.filename f)
-                           :index (.index f)})
+                           :file-id (impl/opt-get (.fileId f))
+                           :filename (impl/opt-get (.filename f))
+                           :index (impl/opt-get (.index f))})
     (.isContainerFileCitation a) (let [^ResponseOutputText$Annotation$ContainerFileCitation f
                                        (.asContainerFileCitation a)]
                                    {:type :container-file-citation
-                                    :container-id (.containerId f)
-                                    :file-id (.fileId f)
-                                    :filename (.filename f)
-                                    :start-index (.startIndex f)
-                                    :end-index (.endIndex f)})
+                                    :container-id (impl/opt-get (.containerId f))
+                                    :file-id (impl/opt-get (.fileId f))
+                                    :filename (impl/opt-get (.filename f))
+                                    :start-index (impl/opt-get (.startIndex f))
+                                    :end-index (impl/opt-get (.endIndex f))})
     (.isFilePath a) (let [^ResponseOutputText$Annotation$FilePath f (.asFilePath a)]
                       {:type :file-path
-                       :file-id (.fileId f)
-                       :index (.index f)})
+                       :file-id (impl/opt-get (.fileId f))
+                       :index (impl/opt-get (.index f))})
     :else {:type :unknown}))
 
 (defn- top-logprob->map [^ResponseOutputText$Logprob$TopLogprob l]
-  {:token (.token l)
-   :bytes (vec (.bytes l))
-   :logprob (.logprob l)})
+  {:token (impl/opt-get (.token l))
+   :bytes (vec (impl/opt-get (.bytes l)))
+   :logprob (impl/opt-get (.logprob l))})
 
 (defn- logprob->map [^ResponseOutputText$Logprob l]
-  {:token (.token l)
-   :bytes (vec (.bytes l))
-   :logprob (.logprob l)
-   :top-logprobs (mapv top-logprob->map (.topLogprobs l))})
+  {:token (impl/opt-get (.token l))
+   :bytes (vec (impl/opt-get (.bytes l)))
+   :logprob (impl/opt-get (.logprob l))
+   :top-logprobs (mapv top-logprob->map (impl/opt-get (.topLogprobs l)))})
 
 (defn- content->map [^ResponseOutputMessage$Content c]
   (cond
     (.isOutputText c) (let [^ResponseOutputText t (.asOutputText c)]
-                        (cond-> {:type :text :text (.text t)}
-                          (seq (.annotations t)) (assoc :annotations (mapv annotation->map (.annotations t)))
+                        (cond-> {:type :text :text (impl/opt-get (.text t))}
+                          (seq (impl/opt-get (.annotations t))) (assoc :annotations (mapv annotation->map (impl/opt-get (.annotations t))))
                           (.isPresent (.logprobs t)) (assoc :logprobs (mapv logprob->map (.get (.logprobs t))))))
     (.isRefusal c) (let [^ResponseOutputRefusal r (.asRefusal c)]
-                     {:type :refusal :refusal (.refusal r)})
+                     {:type :refusal :refusal (impl/opt-get (.refusal r))})
     :else {:type :unknown}))
 
 (defn- message->map [^ResponseOutputMessage m]
   {:type :message
    :role :assistant
-   :id (.id m)
-   :content (mapv content->map (.content m))})
+   :id (impl/opt-get (.id m))
+   :content (mapv content->map (impl/opt-get (.content m)))})
 
 (declare sdk-output->map)
 
 (defn- function-call->map [^ResponseFunctionToolCall f]
   (assoc (sdk-output->map :function-call f)
-         :arguments (impl/parse-arguments (.arguments f))))
+         :arguments (impl/parse-arguments (impl/opt-get (.arguments f)))))
 
 (defn- reasoning->map [^ResponseReasoningItem r]
   (cond-> {:type :reasoning
-           :id (.id r)}
+           :id (impl/opt-get (.id r))}
     (.isPresent (.status r)) (assoc :status (impl/->keyword (.asString ^ResponseReasoningItem$Status (.get (.status r)))))
-    (seq (.summary r)) (assoc :summary (mapv #(.text ^ResponseReasoningItem$Summary %) (.summary r)))
+    (seq (impl/opt-get (.summary r))) (assoc :summary (mapv #(impl/opt-get (.text ^ResponseReasoningItem$Summary %)) (impl/opt-get (.summary r))))
     (.isPresent (.content r)) (assoc :content (impl/sdk-object->clj (.get (.content r))))
     (.isPresent (.encryptedContent r)) (assoc :encrypted-content (.get (.encryptedContent r)))))
 
@@ -1189,8 +1189,8 @@
 
 (defn- input-message-item->map [^ResponseInputMessageItem m]
   (cond-> {:type :message
-           :role (impl/->keyword (.asString (.role m)))
-           :id (.id m)}
+           :role (impl/->keyword (.asString (.roleOrThrow m)))
+           :id (impl/opt-get (.id m))}
     (.isPresent (.status m)) (assoc :status (impl/->keyword (.asString ^com.openai.models.responses.ResponseInputMessageItem$Status (.get (.status m)))))))
 
 (defn- function-call-output->clj
@@ -1209,16 +1209,16 @@
     (.isFunctionCall item) (function-call->map (.toResponseFunctionToolCall (.asFunctionCall item)))
     (.isFunctionCallOutput item) (let [c (.asFunctionCallOutput item)]
                                    (cond-> {:type :function-call-output
-                                            :id (.id c)
-                                            :status (impl/->keyword (.asString (.status c)))
-                                            :output (function-call-output->clj (.output c))}
+                                            :id (impl/opt-get (.id c))
+                                            :status (impl/->keyword (.asString (.statusOrThrow c)))
+                                            :output (function-call-output->clj (impl/opt-get (.output c)))}
                                      (.isPresent (.callId c)) (assoc :call-id (.get (.callId c)))
                                      (.isPresent (.name c)) (assoc :name (.get (.name c)))
                                      (.isPresent (.namespace c)) (assoc :namespace (.get (.namespace c)))))
     (.isConfigurationUpdate item)
     (let [c (.asConfigurationUpdate item)]
       (cond-> {:type :configuration-update
-               :id (.id c)}
+               :id (impl/opt-get (.id c))}
         (.isPresent (.reasoning c))
         (assoc :reasoning
                (let [r ^com.openai.models.responses.ResponseConfigurationUpdateItem$Reasoning
@@ -1232,23 +1232,25 @@
     :else {:type :unknown}))
 
 (defn- usage->map [^ResponseUsage u]
-  (let [details (.inputTokensDetails u)]
-    (cond-> {:input-tokens (.inputTokens u)
+  (let [^com.openai.models.responses.ResponseUsage$InputTokensDetails
+        details (impl/opt-get (.inputTokensDetails u))]
+    (cond-> {:input-tokens (impl/opt-get (.inputTokens u))
              :input-tokens-details
-             {:cache-write-tokens (.cacheWriteTokens details)
-              :cached-tokens (.cachedTokens details)}
-             :output-tokens (.outputTokens u)
-             :total-tokens (.totalTokens u)}
+             {:cache-write-tokens (impl/opt-get (.cacheWriteTokens details))
+              :cached-tokens (impl/opt-get (.cachedTokens details))}
+             :output-tokens (impl/opt-get (.outputTokens u))
+             :total-tokens (impl/opt-get (.totalTokens u))}
       (.isPresent (.cacheWriteTokensDetails details))
       (assoc-in [:input-tokens-details :cache-write-tokens-details]
                 (let [^com.openai.models.responses.ResponseUsage$InputTokensDetails$CacheWriteTokensDetails
                       cache-write-details (impl/opt-get (.cacheWriteTokensDetails details))]
-                  {:ttl-12h-tokens (.ttl12hTokens cache-write-details)
-                   :ttl-30m-tokens (.ttl30mTokens cache-write-details)})))))
+                  {:ttl-12h-tokens (impl/opt-get (.ttl12hTokens cache-write-details))
+                   :ttl-30m-tokens (impl/opt-get (.ttl30mTokens cache-write-details))})))))
 
 (defn- error->map [^ResponseError e]
-  (cond-> {:code (impl/->keyword (.asString (.code e)))
-           :message (.message e)}
+  (cond-> {:code (impl/->keyword (.asString ^com.openai.models.responses.ResponseError$Code
+                                             (impl/opt-get (.code e))))
+           :message (impl/opt-get (.message e))}
     (.isPresent (.param e)) (assoc :param (impl/opt-get (.param e)))
     (.isPresent (.type e)) (assoc :type (impl/opt-get (.type e)))
     (.isPresent (.misalignment e))
@@ -1269,8 +1271,10 @@
     (let [^Response$PromptCacheDiagnostics$CacheMiss cache-miss (.asCacheMiss diagnostics)
           comparison-reusable-tokens (.comparisonReusableTokens cache-miss)]
       (cond-> {:type :cache-miss
-               :cache-missed-tokens (.cacheMissedTokens cache-miss)
-               :reason (impl/->keyword (.asString (.reason cache-miss)))}
+               :cache-missed-tokens (impl/opt-get (.cacheMissedTokens cache-miss))
+               :reason (impl/->keyword
+                        (.asString ^com.openai.models.responses.Response$PromptCacheDiagnostics$CacheMiss$Reason
+                                   (impl/opt-get (.reason cache-miss))))}
         (.isPresent comparison-reusable-tokens)
         (assoc :comparison-reusable-tokens (.get comparison-reusable-tokens))))
 
@@ -1282,13 +1286,13 @@
 (defn- response->map
   ([^Response r] (response->map r {}))
   ([^Response r opts]
-   (let [items (mapv output-item->map (.output r))]
+   (let [items (mapv output-item->map (impl/opt-get (.output r)))]
     (impl/preserve-raw
-     (cond-> {:id (.id r)
-             :model (.asString ^ResponsesModel (.model r))
+     (cond-> {:id (impl/opt-get (.id r))
+             :model (.asString ^ResponsesModel (impl/opt-get (.model r)))
              :output items
              :text (impl/output-text items)
-             :created-at (.createdAt r)}
+             :created-at (impl/opt-get (.createdAt r))}
       (.isPresent (.status r)) (assoc :status (impl/->keyword (.asString ^ResponseStatus (.get (.status r)))))
       (.isPresent (.usage r)) (assoc :usage (usage->map (.get (.usage r))))
       (.isPresent (.toolUsage r))
@@ -1421,12 +1425,12 @@
     (let [^ResponseService svc (.responses client)
           ^InputTokenService tokens (.inputTokens svc)
           ^InputTokenCountResponse r (.count tokens (->input-token-count-params req))]
-      {:input-tokens (.inputTokens r)})))
+      {:input-tokens (impl/opt-get (.inputTokens r))})))
 
 (defn- model->map [^Model m]
-  {:id (.id m)
-   :created (.created m)
-   :owned-by (.ownedBy m)})
+  {:id (impl/opt-get (.id m))
+   :created (impl/opt-get (.created m))
+   :owned-by (impl/opt-get (.ownedBy m))})
 
 (defn- ->embedding-params ^EmbeddingCreateParams
   [{:keys [model input dimensions user]}]
@@ -1442,13 +1446,13 @@
     (.build b)))
 
 (defn- embedding-response->map [^CreateEmbeddingResponse r]
-  (let [^CreateEmbeddingResponse$Usage u (.usage r)]
-    {:model (.model r)
-     :embeddings (->> (.data r)
-                      (sort-by (fn [^Embedding e] (.index e)))
-                      (mapv (fn [^Embedding e] (vec (.embedding e)))))
-     :usage {:prompt-tokens (.promptTokens u)
-             :total-tokens (.totalTokens u)}}))
+  (let [^CreateEmbeddingResponse$Usage u (impl/opt-get (.usage r))]
+    {:model (impl/opt-get (.model r))
+     :embeddings (->> (impl/opt-get (.data r))
+                      (sort-by (fn [^Embedding e] (impl/opt-get (.index e))))
+                      (mapv (fn [^Embedding e] (vec (impl/opt-get (.embedding e))))))
+     :usage {:prompt-tokens (impl/opt-get (.promptTokens u))
+             :total-tokens (impl/opt-get (.totalTokens u))}}))
 
 (defn create-embeddings
   "Create embeddings for `:input` (a string, or a vector of strings) with
@@ -1494,8 +1498,8 @@
       (.build)))
 
 (defn- deleted-model->map [^ModelDeleted m]
-  {:id (.id m)
-   :deleted (.deleted m)})
+  {:id (impl/opt-get (.id m))
+   :deleted (impl/opt-get (.deleted m))})
 
 (defn delete-model
   "Delete a fine-tuned model and return `{:id :deleted}`."
@@ -1510,68 +1514,68 @@
   (cond
     (.isOutputTextDelta ev) (let [e ^ResponseTextDeltaEvent (.asOutputTextDelta ev)]
                               {:type :output-text-delta
-                               :delta (.delta e)
-                               :item-id (.itemId e)
-                               :output-index (.outputIndex e)})
+                               :delta (impl/opt-get (.delta e))
+                               :item-id (impl/opt-get (.itemId e))
+                               :output-index (impl/opt-get (.outputIndex e))})
     (.isOutputTextDone ev) (let [e ^ResponseTextDoneEvent (.asOutputTextDone ev)]
                              {:type :output-text-done
-                              :text (.text e)
-                              :item-id (.itemId e)
-                              :output-index (.outputIndex e)})
+                              :text (impl/opt-get (.text e))
+                              :item-id (impl/opt-get (.itemId e))
+                              :output-index (impl/opt-get (.outputIndex e))})
     (.isFunctionCallArgumentsDelta ev)
     (let [e ^ResponseFunctionCallArgumentsDeltaEvent (.asFunctionCallArgumentsDelta ev)]
       {:type :function-call-arguments-delta
-       :delta (.delta e)
-       :item-id (.itemId e)})
+       :delta (impl/opt-get (.delta e))
+       :item-id (impl/opt-get (.itemId e))})
     (.isFunctionCallArgumentsDone ev)
     (let [e ^ResponseFunctionCallArgumentsDoneEvent (.asFunctionCallArgumentsDone ev)]
       {:type :function-call-arguments-done
-       :arguments (.arguments e)
-       :item-id (.itemId e)})
+       :arguments (impl/opt-get (.arguments e))
+       :item-id (impl/opt-get (.itemId e))})
     (.isReasoningTextDelta ev) (let [e ^ResponseReasoningTextDeltaEvent (.asReasoningTextDelta ev)]
                                  {:type :reasoning-text-delta
-                                  :delta (.delta e)})
+                                  :delta (impl/opt-get (.delta e))})
     (.isReasoningTextDone ev) (let [e ^ResponseReasoningTextDoneEvent (.asReasoningTextDone ev)]
                                 {:type :reasoning-text-done
-                                 :text (.text e)})
+                                 :text (impl/opt-get (.text e))})
     (.isRefusalDelta ev) (let [e ^ResponseRefusalDeltaEvent (.asRefusalDelta ev)]
                            {:type :refusal-delta
-                            :delta (.delta e)})
+                            :delta (impl/opt-get (.delta e))})
     (.isRefusalDone ev) (let [e ^ResponseRefusalDoneEvent (.asRefusalDone ev)]
                           {:type :refusal-done
-                           :refusal (.refusal e)})
+                           :refusal (impl/opt-get (.refusal e))})
     (.isOutputItemAdded ev) (let [e ^ResponseOutputItemAddedEvent (.asOutputItemAdded ev)]
                               {:type :output-item-added
-                               :item (output-item->map (.item e))
-                               :output-index (.outputIndex e)})
+                               :item (output-item->map (impl/opt-get (.item e)))
+                               :output-index (impl/opt-get (.outputIndex e))})
     (.isOutputItemDone ev) (let [e ^ResponseOutputItemDoneEvent (.asOutputItemDone ev)]
                              {:type :output-item-done
-                              :item (output-item->map (.item e))
-                              :output-index (.outputIndex e)})
+                              :item (output-item->map (impl/opt-get (.item e)))
+                              :output-index (impl/opt-get (.outputIndex e))})
     (.isCreated ev) {:type :created}
     (.isInProgress ev) {:type :in-progress}
     (.isCompleted ev) (let [e ^ResponseCompletedEvent (.asCompleted ev)]
                         {:type :completed
-                         :response (response->map (.response e))})
+                         :response (response->map (impl/opt-get (.response e)))})
     (.isIncomplete ev) (let [e ^ResponseIncompleteEvent (.asIncomplete ev)]
                          {:type :incomplete
-                          :response (response->map (.response e))})
+                          :response (response->map (impl/opt-get (.response e)))})
     (.isFailed ev) (let [e ^ResponseFailedEvent (.asFailed ev)]
                      {:type :failed
-                      :response (response->map (.response e))})
+                      :response (response->map (impl/opt-get (.response e)))})
     (.isError ev) (let [e ^ResponseErrorEvent (.asError ev)
                         code (.code e)]
                     (cond-> {:type :error
-                             :message (.message e)}
+                             :message (impl/opt-get (.message e))}
                       (.isPresent code) (assoc :code (.get code))))
     (.isQueued ev) (let [e (.asQueued ev)]
                      {:type :queued
-                      :response (response->map (.response e))})
+                      :response (response->map (impl/opt-get (.response e)))})
     (.isCompactionCompacting ev) (let [e ^ResponseCompactionCompactingEvent (.asCompactionCompacting ev)]
                                   {:type :compaction-compacting
-                                   :item-id (.itemId e)
-                                   :output-index (.outputIndex e)
-                                   :sequence-number (.sequenceNumber e)})
+                                   :item-id (impl/opt-get (.itemId e))
+                                   :output-index (impl/opt-get (.outputIndex e))
+                                   :sequence-number (impl/opt-get (.sequenceNumber e))})
     :else (let [m (impl/sdk-object->clj ev)]
             (update m :type #(-> %
                                  (str/replace #"^response\." "")
@@ -1748,7 +1752,7 @@
 (defn- ->chat-function-parameters ^FunctionParameters [m]
   (let [^FunctionTool$Parameters rp (->function-parameters m)
         ^FunctionParameters$Builder b (FunctionParameters/builder)]
-    (.additionalProperties b ^java.util.Map (._additionalProperties rp))
+    (.additionalProperties b ^java.util.Map (._allProperties rp))
     (.build b)))
 
 (defn- ->chat-function-definition ^FunctionDefinition [{:keys [name description parameters strict]}]
@@ -1865,18 +1869,18 @@
     (.build b)))
 
 (defn- completion-usage->map [^CompletionUsage u]
-  {:prompt-tokens (.promptTokens u)
-   :completion-tokens (.completionTokens u)
-   :total-tokens (.totalTokens u)})
+  {:prompt-tokens (impl/opt-get (.promptTokens u))
+   :completion-tokens (impl/opt-get (.completionTokens u))
+   :total-tokens (impl/opt-get (.totalTokens u))})
 
 (defn- chat-message-tool-call->map [^ChatCompletionMessageToolCall c]
   (cond
     (.isFunction c) (let [^ChatCompletionMessageFunctionToolCall f (.asFunction c)
-                          ^ChatCompletionMessageFunctionToolCall$Function fnc (.function f)]
-                      {:id (.id f)
+                          ^ChatCompletionMessageFunctionToolCall$Function fnc (impl/opt-get (.function f))]
+                      {:id (impl/opt-get (.id f))
                        :type :function
-                       :function {:name (.name fnc)
-                                  :arguments (impl/parse-arguments (.arguments fnc))}})
+                       :function {:name (impl/opt-get (.name fnc))
+                                  :arguments (impl/parse-arguments (impl/opt-get (.arguments fnc)) )}})
     :else {:type :unknown}))
 
 (defn- chat-message->map [^ChatCompletionMessage m]
@@ -1886,19 +1890,19 @@
     (.isPresent (.refusal m)) (assoc :refusal (.get (.refusal m)))))
 
 (defn- chat-choice->map [^ChatCompletion$Choice c]
-  {:index (.index c)
-   :finish-reason (impl/->keyword (.asString ^ChatCompletion$Choice$FinishReason (.finishReason c)))
-   :message (chat-message->map (.message c))})
+  {:index (impl/opt-get (.index c))
+   :finish-reason (impl/->keyword (.asString ^ChatCompletion$Choice$FinishReason (impl/opt-get (.finishReason c))))
+   :message (chat-message->map (impl/opt-get (.message c)))})
 
 (defn- chat-output-text [choices]
   (or (some (fn [choice] (get-in choice [:message :content])) choices)
       ""))
 
 (defn- chat-completion->map [^ChatCompletion r]
-  (let [choices (mapv chat-choice->map (.choices r))]
-    (cond-> {:id (.id r)
-             :model (.model r)
-             :created (.created r)
+  (let [choices (mapv chat-choice->map (impl/opt-get (.choices r)))]
+    (cond-> {:id (impl/opt-get (.id r))
+             :model (impl/opt-get (.model r))
+             :created (impl/opt-get (.created r))
              :choices choices
              :text (chat-output-text choices)}
       (.isPresent (.usage r)) (assoc :usage (completion-usage->map (.get (.usage r))))
@@ -1942,16 +1946,16 @@
     (.build b)))
 
 (defn- stored-chat-message->map [^ChatCompletionStoreMessage m]
-  (assoc (chat-message->map (.toChatCompletionMessage m)) :id (.id m)))
+  (assoc (chat-message->map (.toChatCompletionMessage m)) :id (impl/opt-get (.id m))))
 
 (defn- deleted-chat-completion->map [^ChatCompletionDeleted c]
-  {:id (.id c)
-   :deleted (.deleted c)})
+  {:id (impl/opt-get (.id c))
+   :deleted (impl/opt-get (.deleted c))})
 
 (defn- chat-delta-tool-call->map [^ChatCompletionChunk$Choice$Delta$ToolCall c]
-  (cond-> {:index (.index c)}
+  (cond-> {:index (impl/opt-get (.index c))}
     (.isPresent (.id c)) (assoc :id (.get (.id c)))
-    (.isPresent (.type c)) (assoc :type (impl/->keyword (.asString ^ChatCompletionChunk$Choice$Delta$ToolCall$Type (.get (.type c)))))
+    (.isPresent (.type c)) (assoc :type (impl/->keyword (impl/json-value->clj (.get (.type c)))))
     (.isPresent (.function c)) (assoc :function
                                       (let [^ChatCompletionChunk$Choice$Delta$ToolCall$Function f
                                             (.get (.function c))]
@@ -1973,13 +1977,13 @@
                                        (.isPresent (.expiresAt a)) (assoc :expires-at (impl/opt-get (.expiresAt a))))))))
 
 (defn- chat-chunk-choice->map [^ChatCompletionChunk$Choice c]
-  (cond-> {:index (.index c)
-           :delta (chat-delta->map (.delta c))}
+  (cond-> {:index (impl/opt-get (.index c))
+           :delta (chat-delta->map (impl/opt-get (.delta c)))}
     (.isPresent (.finishReason c)) (assoc :finish-reason (impl/->keyword (.asString ^ChatCompletionChunk$Choice$FinishReason (.get (.finishReason c)))))))
 
 (defn- chat-chunk->map [^ChatCompletionChunk chunk]
   (cond-> {:type :chunk
-           :choices (mapv chat-chunk-choice->map (.choices chunk))}
+           :choices (mapv chat-chunk-choice->map (impl/opt-get (.choices chunk)))}
     (.isPresent (.usage chunk)) (assoc :usage (completion-usage->map (.get (.usage chunk))))))
 
 (defn- drain-chat-stream
@@ -2032,8 +2036,10 @@
                (invoke [_ call]
                  (reify kotlin.jvm.functions.Function0
                    (invoke [_]
-                     (let [result (fn (impl/parse-arguments
-                                       (.arguments (.function ^ChatCompletionMessageFunctionToolCall call))))]
+                     (let [^ChatCompletionMessageFunctionToolCall$Function tool-function
+                           (impl/opt-get (.function ^ChatCompletionMessageFunctionToolCall call))
+                           result (fn (impl/parse-arguments
+                                       (impl/opt-get (.arguments tool-function))))]
                        (if (or (map? result) (sequential? result))
                          (JsonValue/from (walk/stringify-keys result))
                          result)))))))))
@@ -2204,12 +2210,13 @@
        (mapv response-item->map (impl/all-pages p))))))
 
 (defn delete-response
-  "Delete one stored response by id. The OpenAI Java SDK returns void."
+  "Delete one stored response by id and return `{:id :deleted}`."
   [^OpenAIClient client ^String response-id]
   (impl/with-api-errors
     (let [^ResponseService svc (.responses client)]
-      (.delete svc response-id))
-    nil))
+      (let [deleted (.delete svc response-id)]
+        {:id (impl/opt-get (.id deleted))
+         :deleted (impl/opt-get (.deleted deleted))}))))
 
 (defn list-input-items-lazy
   "Lazy sibling of `list-input-items`; accepts optional `:max-items` and `:max-pages`."
@@ -2233,12 +2240,12 @@
        (response->map (.cancel svc response-id) opts)))))
 
 (defn- compacted-response->map [^com.openai.models.responses.CompactedResponse r]
-  (let [items (mapv output-item->map (.output r))]
-    (cond-> {:id (.id r)
+  (let [items (mapv output-item->map (impl/opt-get (.output r)))]
+    (cond-> {:id (impl/opt-get (.id r))
              :output items
              :text (impl/output-text items)
-             :usage (usage->map (.usage r))
-             :created-at (.createdAt r)}
+             :usage (usage->map (impl/opt-get (.usage r)))
+             :created-at (impl/opt-get (.createdAt r))}
       (.isPresent (.image r))
       (assoc :image (image-config->map (.get (.image r))))
       (.isPresent (.safetyIdentifier r))
@@ -2312,12 +2319,12 @@
     (.build b)))
 
 (defn- file->map [^FileObject f]
-  (cond-> {:id (.id f)
-           :bytes (.bytes f)
-           :created-at (.createdAt f)
-           :filename (.filename f)
-           :purpose (impl/->keyword (.asString (.purpose f)))
-           :status (impl/->keyword (.asString (.status f)))}
+  (cond-> {:id (impl/opt-get (.id f))
+           :bytes (impl/opt-get (.bytes f))
+           :created-at (impl/opt-get (.createdAt f))
+           :filename (impl/opt-get (.filename f))
+           :purpose (impl/->keyword (.asString (.purposeOrThrow f)))
+           :status (impl/->keyword (.asString (.statusOrThrow f)))}
     (.isPresent (.expiresAt f)) (assoc :expires-at (.get (.expiresAt f)))
     (.isPresent (.statusDetails f)) (assoc :status-details (.get (.statusDetails f)))))
 
@@ -2332,7 +2339,7 @@
 (defn upload-file
   "Upload a file. `:file` (required) is a `java.nio.file.Path`, a string path,
   a byte array, or an `InputStream`; `:purpose` (required) is e.g. `:batch`,
-  `:assistants`, `:fine-tune`, `:vision`, `:user-data`, or `:evals`.
+  `:assistants`, `:fine-tune`, `:vision`, or `:user-data`.
   Optional: `:filename` (used with byte-array/stream input) and
   `:expires-after {:seconds n}` (anchored to file creation time).
 
@@ -2374,7 +2381,7 @@
   (impl/with-api-errors
     (let [^FileService svc (.files client)
           ^FileDeleted d (.delete svc file-id)]
-      {:id (.id d) :deleted (.deleted d)})))
+      {:id (impl/opt-get (.id d)) :deleted (impl/opt-get (.deleted d))})))
 
 (defn list-files-lazy
   "Lazy sibling of `list-files`; accepts optional `:max-items` and `:max-pages`."
@@ -2415,12 +2422,12 @@
     (.build b)))
 
 (defn- batch->map [^Batch b]
-  (cond-> {:id (.id b)
-           :status (impl/->keyword (.asString (.status b)))
-           :endpoint (.endpoint b)
-           :input-file-id (.inputFileId b)
-           :completion-window (.completionWindow b)
-           :created-at (.createdAt b)}
+  (cond-> {:id (impl/opt-get (.id b))
+           :status (impl/->keyword (.asString (.statusOrThrow b)))
+           :endpoint (impl/opt-get (.endpoint b))
+           :input-file-id (impl/opt-get (.inputFileId b))
+           :completion-window (impl/opt-get (.completionWindow b))
+           :created-at (impl/opt-get (.createdAt b))}
     (.isPresent (.outputFileId b)) (assoc :output-file-id (.get (.outputFileId b)))
     (.isPresent (.errorFileId b)) (assoc :error-file-id (.get (.errorFileId b)))
     (.isPresent (.model b)) (assoc :model (.get (.model b)))
@@ -2430,7 +2437,7 @@
     (.isPresent (.requestCounts b))
     (assoc :request-counts
            (let [^BatchRequestCounts c (.get (.requestCounts b))]
-             {:completed (.completed c) :failed (.failed c) :total (.total c)}))))
+             {:completed (impl/opt-get (.completed c)) :failed (impl/opt-get (.failed c)) :total (impl/opt-get (.total c))}))))
 
 (defn- ->batch-list-params ^BatchListParams [{:keys [after limit]}]
   (let [^BatchListParams$Builder b (BatchListParams/builder)]

@@ -44,3 +44,8 @@
     (let [calls (atom [])]
       (is (= [] (vec (impl/lazy-pages (page-chain calls) {bound 0}))))
       (is (= [] @calls)))))
+
+(deftest opt-get-unwraps-optionals-and-preserves-non-optionals
+  (is (= "value" (impl/opt-get (java.util.Optional/of "value"))))
+  (is (nil? (impl/opt-get (java.util.Optional/empty))))
+  (is (= "value" (impl/opt-get "value"))))

@@ -4,15 +4,7 @@
   (:import (com.openai.client OpenAIClient)
            (com.openai.models.beta.agents.vaults.credentials Credential
                                                                 CredentialAuthCreateParam
-                                                                CredentialAuthCreateParam$McpOAuth
-                                                                CredentialAuthCreateParam$McpOAuth$Builder
-                                                                CredentialAuthCreateParam$StaticBearer
-                                                                CredentialAuthCreateParam$StaticBearer$Builder
                                                                 CredentialAuthRotateParam
-                                                                CredentialAuthRotateParam$McpOAuth
-                                                                CredentialAuthRotateParam$McpOAuth$Builder
-                                                                CredentialAuthRotateParam$StaticBearer
-                                                                CredentialAuthRotateParam$StaticBearer$Builder
                                                                 CredentialCreateParams
                                                                 CredentialCreateParams$Builder
                                                                 CredentialCreateParams$Metadata
@@ -124,13 +116,14 @@
     :else x))
 
 (defn- credential->map [^Credential credential]
-  {:id (.id credential)
-   :auth (keywordize-auth-types (impl/sdk-object->clj (.auth credential)))
-   :created-at (.createdAt credential)
-   :metadata (impl/sdk-object->clj (.metadata credential))
-   :name (.name credential)
-   :updated-at (.updatedAt credential)
-   :vault-id (.vaultId credential)})
+  {:id (impl/opt-get (.id credential))
+   :auth (keywordize-auth-types
+          (impl/sdk-object->clj (impl/opt-get (.auth credential))))
+   :created-at (impl/opt-get (.createdAt credential))
+   :metadata (impl/sdk-object->clj (impl/opt-get (.metadata credential)))
+   :name (impl/opt-get (.name credential))
+   :updated-at (impl/opt-get (.updatedAt credential))
+   :vault-id (impl/opt-get (.vaultId credential))})
 
 (defn create-credential
   "Create a credential in a beta Agents API vault."
@@ -173,5 +166,5 @@
   (impl/with-api-errors
     (let [response (.delete (credential-service client)
                             (->credential-delete-params vault-id credential-id))]
-      {:id (.id response)
-       :deleted (.deleted response)})))
+      {:id (impl/opt-get (.id response))
+       :deleted (impl/opt-get (.deleted response))})))

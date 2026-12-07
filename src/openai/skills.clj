@@ -32,9 +32,9 @@
   (when-not files (impl/missing-key! :files))
   (let [b (SkillCreateParams/builder)] (set-skill-files! b files) (.build b)))
 (defn- skill->map [^Skill s]
-  {:id (.id s) :name (.name s) :description (.description s)
-   :created-at (.createdAt s) :default-version (.defaultVersion s)
-   :latest-version (.latestVersion s)})
+  {:id (impl/opt-get (.id s)) :name (impl/opt-get (.name s)) :description (impl/opt-get (.description s))
+   :created-at (impl/opt-get (.createdAt s)) :default-version (impl/opt-get (.defaultVersion s))
+   :latest-version (impl/opt-get (.latestVersion s))})
 (defn create [^OpenAIClient client req]
   (impl/with-api-errors (let [^SkillService svc (.skills client)]
                           (skill->map (.create svc (->create-params req))))))
@@ -58,7 +58,7 @@
 (defn delete [^OpenAIClient client ^String id]
   (impl/with-api-errors
     (let [^SkillService svc (.skills client) ^DeletedSkill d (.delete svc id)]
-      {:id (.id d) :deleted (.deleted d)})))
+      {:id (impl/opt-get (.id d)) :deleted (impl/opt-get (.deleted d))})))
 (defn content ^bytes [^OpenAIClient client ^String id]
   (impl/with-api-errors
     (let [svc (.content (.skills client))]
@@ -71,8 +71,8 @@
     (.skillId b skill-id) (set-version-files! b files)
     (when (some? default) (.default_ b (boolean default))) (.build b)))
 (defn- version->map [^SkillVersion v]
-  {:id (.id v) :skill-id (.skillId v) :version (.version v) :name (.name v)
-   :description (.description v) :created-at (.createdAt v)})
+  {:id (impl/opt-get (.id v)) :skill-id (impl/opt-get (.skillId v)) :version (impl/opt-get (.version v)) :name (impl/opt-get (.name v))
+   :description (impl/opt-get (.description v)) :created-at (impl/opt-get (.createdAt v))})
 (defn create-version [^OpenAIClient client ^String skill-id req]
   (impl/with-api-errors (let [^VersionService svc (.versions (.skills client))]
                           (version->map (.create svc (->version-create-params skill-id req))))))
@@ -95,7 +95,7 @@
     (let [p (-> (com.openai.models.skills.versions.VersionDeleteParams/builder)
                 (.skillId skill-id) (.version version) (.build))
           ^VersionService svc (.versions (.skills client)) ^DeletedSkillVersion d (.delete svc p)]
-      {:id (.id d) :deleted (.deleted d)})))
+      {:id (impl/opt-get (.id d)) :deleted (impl/opt-get (.deleted d))})))
 (defn version-content ^bytes [^OpenAIClient client ^String skill-id ^String version]
   (impl/with-api-errors
     (let [p (-> (com.openai.models.skills.versions.content.ContentRetrieveParams/builder)

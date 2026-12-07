@@ -99,11 +99,11 @@
     (.build b)))
 
 (defn- file-counts->map [^VectorStore$FileCounts c]
-  {:cancelled (.cancelled c) :completed (.completed c) :failed (.failed c)
-   :in-progress (.inProgress c) :total (.total c)})
+  {:cancelled (impl/opt-get (.cancelled c)) :completed (impl/opt-get (.completed c)) :failed (impl/opt-get (.failed c))
+   :in-progress (impl/opt-get (.inProgress c)) :total (impl/opt-get (.total c))})
 
 (defn- expires-after->map [^VectorStore$ExpiresAfter e]
-  {:anchor :last-active-at :days (.days e)})
+  {:anchor :last-active-at :days (impl/opt-get (.days e))})
 
 (defn- properties->map [properties]
   (into {}
@@ -111,12 +111,12 @@
         properties))
 
 (defn- metadata->map [^VectorStore$Metadata metadata]
-  (properties->map (._additionalProperties metadata)))
+  (properties->map (dissoc (into {} (._allProperties metadata)) "metadata")))
 
 (defn- vector-store->map [^VectorStore s]
-  (cond-> {:id (.id s) :name (.name s) :created-at (.createdAt s)
-           :status (impl/->keyword (.asString (.status s)))
-           :usage-bytes (.usageBytes s) :file-counts (file-counts->map (.fileCounts s))}
+  (cond-> {:id (impl/opt-get (.id s)) :name (impl/opt-get (.name s)) :created-at (impl/opt-get (.createdAt s))
+           :status (impl/->keyword (.asString (.statusOrThrow s)))
+           :usage-bytes (impl/opt-get (.usageBytes s)) :file-counts (file-counts->map (impl/opt-get (.fileCounts s)))}
     (.isPresent (.expiresAt s)) (assoc :expires-at (impl/opt-get (.expiresAt s)))
     (.isPresent (.expiresAfter s)) (assoc :expires-after (expires-after->map (impl/opt-get (.expiresAfter s))))
     (.isPresent (.lastActiveAt s)) (assoc :last-active-at (impl/opt-get (.lastActiveAt s)))
@@ -168,7 +168,7 @@
   (impl/with-api-errors
     (let [^VectorStoreService svc (.vectorStores client)
           ^VectorStoreDeleted d (.delete svc id)]
-      {:id (.id d) :deleted (.deleted d)})))
+      {:id (impl/opt-get (.id d)) :deleted (impl/opt-get (.deleted d))})))
 
 (defn list-lazy
   "Lazy sibling of `list`; accepts optional `:max-items` and `:max-pages`."
@@ -230,15 +230,15 @@
     (.build b)))
 
 (defn- search-content->map [^VectorStoreSearchResponse$Content c]
-  {:type (impl/->keyword (.asString (.type c))) :text (.text c)})
+  {:type (impl/->keyword (.asString (.typeOrThrow c))) :text (.textOrThrow c)})
 
 (defn- search-result->map [^VectorStoreSearchResponse r]
-  (cond-> {:file-id (.fileId r) :filename (.filename r) :score (.score r)
-           :content (mapv search-content->map (.content r))}
+  (cond-> {:file-id (impl/opt-get (.fileId r)) :filename (impl/opt-get (.filename r)) :score (impl/opt-get (.score r))
+           :content (mapv search-content->map (impl/opt-get (.content r)))}
     (.isPresent (.attributes r))
     (assoc :attributes
            (properties->map
-            (._additionalProperties ^VectorStoreSearchResponse$Attributes
+            (._allProperties ^VectorStoreSearchResponse$Attributes
                                     (impl/opt-get (.attributes r)))))))
 
 (defn search [^OpenAIClient client ^String id req]
@@ -248,15 +248,15 @@
       (mapv search-result->map (impl/all-pages page)))))
 
 (defn- vector-store-file->map [^VectorStoreFile f]
-  (cond-> {:id (.id f) :vector-store-id (.vectorStoreId f)
-           :created-at (.createdAt f) :usage-bytes (.usageBytes f)
-           :status (impl/->keyword (.asString (.status f)))}
+  (cond-> {:id (impl/opt-get (.id f)) :vector-store-id (impl/opt-get (.vectorStoreId f))
+           :created-at (impl/opt-get (.createdAt f)) :usage-bytes (impl/opt-get (.usageBytes f))
+           :status (impl/->keyword (.asString (.statusOrThrow f)))}
     (.isPresent (.lastError f))
     (assoc :last-error (impl/sdk-object->clj (impl/opt-get (.lastError f))))
     (.isPresent (.attributes f))
     (assoc :attributes
            (properties->map
-            (._additionalProperties ^VectorStoreFile$Attributes
+            (._allProperties ^VectorStoreFile$Attributes
                                     (impl/opt-get (.attributes f)))))
     (.isPresent (.chunkingStrategy f))
     (assoc :chunking-strategy (impl/sdk-object->clj (impl/opt-get (.chunkingStrategy f))))))
@@ -348,7 +348,7 @@
     (let [^FileService svc (.files (.vectorStores client))
           ^VectorStoreFileDeleted d (.delete svc (-> (com.openai.models.vectorstores.files.FileDeleteParams/builder)
                                                      (.vectorStoreId store-id) (.fileId file-id) (.build)))]
-      {:id (.id d) :deleted (.deleted d)})))
+      {:id (impl/opt-get (.id d)) :deleted (impl/opt-get (.deleted d))})))
 
 (defn file-content [^OpenAIClient client ^String store-id ^String file-id]
   (impl/with-api-errors
@@ -363,13 +363,13 @@
             (impl/all-pages page)))))
 
 (defn- batch-counts->map [^VectorStoreFileBatch$FileCounts c]
-  {:cancelled (.cancelled c) :completed (.completed c) :failed (.failed c)
-   :in-progress (.inProgress c) :total (.total c)})
+  {:cancelled (impl/opt-get (.cancelled c)) :completed (impl/opt-get (.completed c)) :failed (impl/opt-get (.failed c))
+   :in-progress (impl/opt-get (.inProgress c)) :total (impl/opt-get (.total c))})
 
 (defn- file-batch->map [^VectorStoreFileBatch b]
-  {:id (.id b) :vector-store-id (.vectorStoreId b) :created-at (.createdAt b)
-   :status (impl/->keyword (.asString (.status b)))
-   :file-counts (batch-counts->map (.fileCounts b))})
+  {:id (impl/opt-get (.id b)) :vector-store-id (impl/opt-get (.vectorStoreId b)) :created-at (impl/opt-get (.createdAt b))
+   :status (impl/->keyword (.asString (.statusOrThrow b)))
+   :file-counts (batch-counts->map (impl/opt-get (.fileCounts b)))})
 
 (defn- ->batch-create-params ^FileBatchCreateParams
   [^String store-id {:keys [file-ids attributes chunking-strategy]}]

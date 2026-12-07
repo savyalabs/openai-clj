@@ -33,13 +33,13 @@
           :metadata {:team "search"}})]
     (is (= "docs" (opt (.name p))))
     (is (= ["file-1"] (opt (.fileIds p))))
-    (is (= 7 (.days ^VectorStoreCreateParams$ExpiresAfter
-                    (opt (.expiresAfter p)))))
+    (is (= 7 (opt (.days ^VectorStoreCreateParams$ExpiresAfter
+                           (opt (.expiresAfter p))))))
     (let [^FileChunkingStrategyParam strategy (opt (.chunkingStrategy p))
-          ^StaticFileChunkingStrategy static (.static_ (.asStatic strategy))]
+          ^StaticFileChunkingStrategy static (opt (.static_ (.asStatic strategy)))]
       (is (.isStatic strategy))
-      (is (= 800 (.maxChunkSizeTokens static)))
-      (is (= 400 (.chunkOverlapTokens static))))))
+      (is (= 800 (opt (.maxChunkSizeTokens static))))
+      (is (= 400 (opt (.chunkOverlapTokens static)))))))
 
 (deftest translates-search-filter
   (let [^VectorStoreSearchParams p

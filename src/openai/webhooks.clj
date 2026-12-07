@@ -48,23 +48,23 @@
                       {:openai/error :webhook-signature} e)))))
 
 (defn- endpoint->map [^WebhookEndpoint endpoint]
-  (cond-> {:id (.id endpoint) :created-at (.createdAt endpoint)
-           :event-types (vec (.eventTypes endpoint)) :name (.name endpoint)
-           :url (.url endpoint)}
+  (cond-> {:id (impl/opt-get (.id endpoint)) :created-at (impl/opt-get (.createdAt endpoint))
+           :event-types (vec (impl/opt-get (.eventTypes endpoint))) :name (impl/opt-get (.name endpoint))
+           :url (impl/opt-get (.url endpoint))}
     (.isPresent (.signingSecretHint endpoint))
     (assoc :signing-secret-hint (impl/opt-get (.signingSecretHint endpoint)))
     (.isPresent (.updatedAt endpoint))
     (assoc :updated-at (impl/opt-get (.updatedAt endpoint)))))
 
 (defn- endpoint-with-secret->map [^WebhookEndpointWithSecret endpoint]
-  (assoc (cond-> {:id (.id endpoint) :created-at (.createdAt endpoint)
-                 :event-types (vec (.eventTypes endpoint)) :name (.name endpoint)
-                 :url (.url endpoint)}
+  (assoc (cond-> {:id (impl/opt-get (.id endpoint)) :created-at (impl/opt-get (.createdAt endpoint))
+                 :event-types (vec (impl/opt-get (.eventTypes endpoint))) :name (impl/opt-get (.name endpoint))
+                 :url (impl/opt-get (.url endpoint))}
            (.isPresent (.signingSecretHint endpoint))
            (assoc :signing-secret-hint (impl/opt-get (.signingSecretHint endpoint)))
            (.isPresent (.updatedAt endpoint))
            (assoc :updated-at (impl/opt-get (.updatedAt endpoint))))
-         :signing-secret (.signingSecret endpoint)))
+         :signing-secret (impl/opt-get (.signingSecret endpoint))))
 
 (defn- ->create-params ^WebhookCreateParams [{:keys [name url event-types]}]
   (when-not name (impl/missing-key! :name))
@@ -158,11 +158,11 @@
     (let [^WebhookService svc (.webhooks client)
           ^WebhookEndpointTestResult result (.test svc (->test-params id req))
           ^JsonValue success (._success result)]
-      {:event-type (.eventType result) :status-code (.statusCode result)
+      {:event-type (impl/opt-get (.eventType result)) :status-code (impl/opt-get (.statusCode result))
        :success (impl/json-value->clj success)
-       :webhook-endpoint-id (.webhookEndpointId result)})))
+       :webhook-endpoint-id (impl/opt-get (.webhookEndpointId result))})))
 
 (defn list-event-types [^OpenAIClient client]
   (impl/with-api-errors
     (let [^EventTypeService svc (.eventTypes (.webhooks client))]
-      (vec (.data (.list svc (-> (EventTypeListParams/builder) (.build))))))))
+      (vec (impl/opt-get (.data (.list svc (-> (EventTypeListParams/builder) (.build)))))))))

@@ -287,7 +287,7 @@
         ^ClientSecretCreateParams$ExpiresAfter expiry (.get (.expiresAfter p))
         session-union (.get (.session p))
         ^RealtimeSessionCreateRequest session (.asRealtime session-union)]
-    (is (= "created_at" (-> expiry .anchor .get .asString)))
+    (is (= "created_at" (openai.impl/opt-get (-> expiry .anchor .get .asString))))
     (is (= 600 (.get (.seconds expiry))))
     (is (= "gpt-realtime" (-> session .model .get .asString)))
     (is (= "Be brief" (.get (.instructions session))))))
@@ -370,7 +370,7 @@
                           :audio {:output {:language "es"}}}}
                result))
         (is (= "gpt-realtime-translate"
-               (.model (.session request))))
+               (-> request .session openai.impl/opt-get .model openai.impl/opt-get)))
         (is (= 300 (.get (.seconds (.get (.expiresAfter request)))))))
       (is false "translation client-secret SDK operation is not wrapped"))))
 
@@ -386,7 +386,7 @@
           (.realtimeSessionCreateRequest accept)]
       (is (= "gpt-realtime" (-> session .model .get .asString))))
     (is (= "call_1" (.get (.callId hangup))))
-    (is (= "tel:+15551234567" (.targetUri refer)))
+    (is (= "tel:+15551234567" (openai.impl/opt-get (.targetUri refer))))
     (is (= 486 (.get (.statusCode reject))))))
 
 (deftest builds-create-call-params

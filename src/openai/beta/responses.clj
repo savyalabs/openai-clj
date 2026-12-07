@@ -873,8 +873,8 @@
           (.asCacheMiss diagnostics)
           comparison-reusable-tokens (.comparisonReusableTokens cache-miss)]
       (cond-> {:type :cache-miss
-               :cache-missed-tokens (.cacheMissedTokens cache-miss)
-               :reason (impl/->keyword (.asString (.reason cache-miss)))}
+               :cache-missed-tokens (impl/opt-get (.cacheMissedTokens cache-miss))
+               :reason (impl/->keyword (.asString (.reasonOrThrow cache-miss)))}
         (.isPresent comparison-reusable-tokens)
         (assoc :comparison-reusable-tokens (.get comparison-reusable-tokens))))
 
@@ -1016,8 +1016,9 @@
 (defn delete-response [^OpenAIClient client ^String response-id]
   (impl/with-api-errors
     (let [^ResponseService svc (.. client (beta) (responses))]
-      (.delete svc (->delete-params response-id)))
-    nil))
+      (let [deleted (.delete svc (->delete-params response-id))]
+        {:id (impl/opt-get (.id deleted))
+         :deleted (impl/opt-get (.deleted deleted))}))))
 
 (defn cancel-response [^OpenAIClient client ^String response-id]
   (impl/with-api-errors
