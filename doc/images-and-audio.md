@@ -11,5 +11,7 @@ Binary inputs accept paths, byte arrays, or input streams.
                          :complexity :medium :frame-count 8 :frame-duration-ms 100
                          :svg {:model "gpt-image-2.6"
                                :reasoning {:effort :low}}})
+(images/edit client {:model "gpt-image-1" :image "photo.png" :prompt "Add a hat"
+                    :moderation :low})
 (audio/create-transcription client {:file "speech.wav" :model "whisper-1"})
 ```

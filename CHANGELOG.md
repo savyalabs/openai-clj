@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
+This is the first stable release. From 1.0.0 on, breaking changes (including
+removals forced by upstream SDK major versions) bump the major version, new SDK
+surface bumps the minor version, and fixes bump the patch version. The library
+version is independent of the openai-java version.
+
+### BREAKING
+
+- Remove the `openai.videos` and `openai.evals` namespaces. openai-java 5
+  removed the Videos and Evals APIs. The Evals API shut down on 2026-11-30, and
+  Videos has no replacement.
+- `openai.beta.responses/delete-response` returns `{:id ... :deleted ...}`
+  instead of `nil`.
+- Fine-tuning grader run `:token-usage` is a map of token counts when the API
+  returns an object. It stays a number when the API returns a number.
+
+### Added
+
+- Support `:moderation` on image edits.
+- Support `:access-programs {:cyber ...}` when creating and updating beta agent
+  sessions, and in session output.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.0.0.
+
 ## [0.57.0] - 2026-12-05
 
 ### Added

@@ -45,8 +45,9 @@
     (.build b)))
 
 (defn- usage->map [^CompletionUsage usage]
-  {:prompt-tokens (.promptTokens usage) :completion-tokens (.completionTokens usage)
-   :total-tokens (.totalTokens usage)})
+  {:prompt-tokens (impl/opt-get (.promptTokens usage))
+   :completion-tokens (impl/opt-get (.completionTokens usage))
+   :total-tokens (impl/opt-get (.totalTokens usage))})
 
 (defn- logprobs->map [^CompletionChoice$Logprobs p]
   (cond-> {}
@@ -56,14 +57,16 @@
     (.isPresent (.topLogprobs p)) (assoc :top-logprobs (impl/opt-get (.topLogprobs p)))))
 
 (defn- choice->map [^CompletionChoice choice]
-  (cond-> {:index (.index choice) :text (.text choice)
-           :finish-reason (impl/->keyword (.asString ^CompletionChoice$FinishReason (.finishReason choice)))}
+  (cond-> {:index (impl/opt-get (.index choice)) :text (impl/opt-get (.text choice))
+           :finish-reason (impl/->keyword (.asString ^CompletionChoice$FinishReason
+                                                      (impl/opt-get (.finishReason choice))))}
     (.isPresent (.logprobs choice))
     (assoc :logprobs (logprobs->map (impl/opt-get (.logprobs choice))))))
 
 (defn- completion->map [^Completion completion]
-  (let [choices (mapv choice->map (.choices completion))]
-    (cond-> {:id (.id completion) :model (.model completion) :created (.created completion)
+  (let [choices (mapv choice->map (impl/opt-get (.choices completion)))]
+    (cond-> {:id (impl/opt-get (.id completion)) :model (impl/opt-get (.model completion))
+             :created (impl/opt-get (.created completion))
              :choices choices :text (or (:text (first choices)) "")}
       (.isPresent (.usage completion))
       (assoc :usage (usage->map (impl/opt-get (.usage completion)))))))

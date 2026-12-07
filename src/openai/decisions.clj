@@ -156,27 +156,33 @@
   (if (.isString value) (.asString value) (.asBool value)))
 
 (defn- choice-probability->map [^Decision$Answer$Choice$Probability probability]
-  {:value (choice-value->clj (.value probability)) :probability (.probability probability)})
+  {:value (some-> (.value probability) impl/opt-get choice-value->clj)
+   :probability (impl/opt-get (.probability probability))})
 
 (defn- score-probability->map [^Decision$Answer$Score$Probability probability]
-  {:label (.label probability) :value (.value probability) :probability (.probability probability)})
+  {:label (impl/opt-get (.label probability))
+   :value (impl/opt-get (.value probability))
+   :probability (impl/opt-get (.probability probability))})
 
 (defn- answer->map [^Decision$Answer answer]
   (cond
     (.isPredicate answer)
     (let [value (.asPredicate answer)]
-      (cond-> {:type :predicate :probability (.probability value)}
+      (cond-> {:type :predicate :probability (impl/opt-get (.probability value))}
         (.isPresent (.name value)) (assoc :name (impl/opt-get (.name value)))))
     (.isChoice answer)
     (let [^Decision$Answer$Choice value (.asChoice answer)]
-      (cond-> {:type :choice :choice (choice-value->clj (.choice value))
-               :confidence (.confidence value)
-               :probabilities (mapv choice-probability->map (.probabilities value))}
+      (cond-> {:type :choice :choice (some-> (.choice value) impl/opt-get choice-value->clj)
+               :confidence (impl/opt-get (.confidence value))
+               :probabilities (when-let [probabilities (impl/opt-get (.probabilities value))]
+                                (mapv choice-probability->map probabilities))}
         (.isPresent (.name value)) (assoc :name (impl/opt-get (.name value)))))
     (.isScore answer)
     (let [^Decision$Answer$Score value (.asScore answer)]
-      (cond-> {:type :score :confidence (.confidence value) :score (.score value)
-               :probabilities (mapv score-probability->map (.probabilities value))}
+      (cond-> {:type :score :confidence (impl/opt-get (.confidence value))
+               :score (impl/opt-get (.score value))
+               :probabilities (when-let [probabilities (impl/opt-get (.probabilities value))]
+                                (mapv score-probability->map probabilities))}
         (.isPresent (.name value)) (assoc :name (impl/opt-get (.name value)))))
     (.isRefusal answer)
     (let [value (.asRefusal answer)]
@@ -184,16 +190,17 @@
         (.isPresent (.name value)) (assoc :name (impl/opt-get (.name value)))))))
 
 (defn- usage->map [^Decision$Usage usage]
-  {:input-tokens (.inputTokens usage)
-   :input-tokens-details (impl/sdk-object->clj (.inputTokensDetails usage))
-   :output-tokens (.outputTokens usage)
-   :output-tokens-details (impl/sdk-object->clj (.outputTokensDetails usage))
-   :total-tokens (.totalTokens usage)})
+  {:input-tokens (impl/opt-get (.inputTokens usage))
+   :input-tokens-details (some-> (.inputTokensDetails usage) impl/opt-get impl/sdk-object->clj)
+   :output-tokens (impl/opt-get (.outputTokens usage))
+   :output-tokens-details (some-> (.outputTokensDetails usage) impl/opt-get impl/sdk-object->clj)
+   :total-tokens (impl/opt-get (.totalTokens usage))})
 
 (defn- decision->map [^Decision decision]
-  {:model (.model decision)
-   :answers (mapv answer->map (.answers decision))
-   :usage (usage->map (.usage decision))})
+  {:model (impl/opt-get (.model decision))
+   :answers (when-let [answers (impl/opt-get (.answers decision))]
+              (mapv answer->map answers))
+   :usage (some-> (.usage decision) impl/opt-get usage->map)})
 
 (defn create [^OpenAIClient client req]
   (impl/with-api-errors

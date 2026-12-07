@@ -69,14 +69,14 @@
             event-service (proxy [EventService] []
                             (create [p] (reset! captured p) nil))
             client (client-for event-service)
-            ^AgentSessionInputParam event (first (.events params))
+            ^AgentSessionInputParam event (first (.eventsOrThrow params))
             ^AgentSessionInputParam$AgentSessionInputToolResult tool-result
             (.asAgentSessionInputToolResult event)]
         (testing "request parameters and generic event payloads"
           (is (= "sess_1" (.get (.sessionId params))))
           (is (= "idem_1" (.get (.idempotencyKey params))))
           (is (.isAgentSessionInputToolResult event))
-          (is (= "call_1" (.callId tool-result)))
+          (is (= "call_1" (openai.impl/opt-get (.callId tool-result))))
           (is (= "done" (.asString ^AgentFunctionCallOutputParam
                                     (.get (.output tool-result)))))
           (is (= {:trace_id "trace_1"}
@@ -85,10 +85,10 @@
         (testing "service call"
           (is (nil? (create client "sess_1" request)))
           (is (= "turn_1"
-                 (.turnId ^AgentSessionInputParam$AgentSessionInputToolResult
+                 (openai.impl/opt-get (.turnId ^AgentSessionInputParam$AgentSessionInputToolResult
                           (.asAgentSessionInputToolResult
                            ^AgentSessionInputParam
-                           (first (.events ^EventCreateParams @captured)))))))
+                           (first (.eventsOrThrow ^EventCreateParams @captured))))))))
         (testing "required fields"
           (is (= {:openai/error :missing-key :key :session-id}
                  (error-data #(create client nil request))))

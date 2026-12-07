@@ -154,3 +154,27 @@
                  (opt (.subagentId ^SubagentRetrieveParams @captured-retrieve))))
           (is (= 2 (opt (.limit ^SubagentListParams @captured-list))))))
       (is false "subagent service functions are not implemented"))))
+
+(deftest subagent-output-includes-token-usage
+  (let [usage (-> (com.openai.models.beta.agents.TokenUsage/builder)
+                  (.inputTokens 10)
+                  (.outputTokens 5)
+                  (.totalTokens 15)
+                  (.inputTokensDetails
+                   (-> (com.openai.models.beta.agents.TokenUsage$InputTokensDetails/builder)
+                       (.cachedTokens 4)
+                       (.build)))
+                  (.outputTokensDetails
+                   (-> (com.openai.models.beta.agents.TokenUsage$OutputTokensDetails/builder)
+                       (.reasoningTokens 2)
+                       (.build)))
+                  (.build))
+        sub (-> (subagent "sub_1" Subagent$Status/ACTIVE)
+                .toBuilder
+                (.usage usage)
+                (.build))
+        m ((target-var 'subagent->map) sub)]
+    (is (= {:input-tokens 10 :output-tokens 5 :total-tokens 15
+            :input-tokens-details {:cached-tokens 4}
+            :output-tokens-details {:reasoning-tokens 2}}
+           (:usage m)))))

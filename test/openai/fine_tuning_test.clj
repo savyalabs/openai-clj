@@ -39,8 +39,8 @@
                               :hyperparameters {:n-epochs 3}
                               :method {:type "supervised"}})
         extras (._additionalBodyProperties p)]
-    (is (= "gpt-4.1-mini" (.asString (.model p))))
-    (is (= "file-train" (.trainingFile p)))
+    (is (= "gpt-4.1-mini" (.asString (opt (.model p)))))
+    (is (= "file-train" (opt (.trainingFile p))))
     (is (= "file-valid" (opt (.validationFile p))))
     (is (= "demo" (opt (.suffix p))))
     (is (= 42 (opt (.seed p))))
@@ -165,7 +165,7 @@
         metadata (-> (GraderRunResponse$Metadata/builder)
                      (.errors errors) (.executionTime 0.4) (.name "exact")
                      (.sampledModelName "gpt-4.1-mini") (.scores scores)
-                     (.tokenUsage 20) (.type "string_check") (.build))
+                     (.tokenUsage ^com.openai.core.JsonField (JsonValue/from 20)) (.type "string_check") (.build))
         usage (-> (GraderRunResponse$ModelGraderTokenUsagePerModel/builder)
                   (.putAdditionalProperty "gpt-4.1-mini" (JsonValue/from 20)) (.build))
         sub-rewards (-> (GraderRunResponse$SubRewards/builder)

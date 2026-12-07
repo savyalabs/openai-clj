@@ -43,4 +43,4 @@
   ([^OpenAIClient client store-id opts] (impl/with-api-errors (mapv note->map (impl/all-pages (.list (notes client) (->list-params store-id opts)))))))
 (defn delete [^OpenAIClient client store-id note-id opts]
   (impl/with-api-errors (let [response (.delete (notes client) (->delete-params store-id note-id opts))]
-                          {:id (.id response) :deleted (.deleted response)})))
+                          {:id (impl/opt-get (.id response)) :deleted (impl/opt-get (.deleted response))})))

@@ -13,7 +13,7 @@
         ^EasyInputMessage message (.asEasyInputMessage item)
         ^EasyInputMessage$Content content (.content message)]
     (is (= 1 (count (opt (.items p)))))
-    (is (= "hello" (.asTextInput content)))))
+    (is (= "hello" (.asTextInput (opt (.content message)))))))
 
 (deftest conversation-create-safety-identifier-reaches-sdk-params
   (let [^ConversationCreateParams p

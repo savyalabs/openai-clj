@@ -102,15 +102,15 @@
     (.build b)))
 
 (defn- chat-session->map [^ChatSession s]
-  {:id (.id s)
-   :client-secret (.clientSecret s)
-   :expires-at (.expiresAt s)
-   :max-requests-per-1-minute (.maxRequestsPer1Minute s)
-   :status (impl/->keyword (.asString (.status s)))
-   :user (.user s)
-   :workflow (impl/sdk-object->clj (.workflow s))
-   :rate-limits (impl/sdk-object->clj (.rateLimits s))
-   :chatkit-configuration (impl/sdk-object->clj (.chatkitConfiguration s))})
+  {:id (impl/opt-get (.id s))
+   :client-secret (impl/opt-get (.clientSecret s))
+   :expires-at (impl/opt-get (.expiresAt s))
+   :max-requests-per-1-minute (impl/opt-get (.maxRequestsPer1Minute s))
+   :status (impl/->keyword (.asString (.statusOrThrow s)))
+   :user (impl/opt-get (.user s))
+   :workflow (some-> (.workflow s) impl/opt-get impl/sdk-object->clj)
+   :rate-limits (some-> (.rateLimits s) impl/opt-get impl/sdk-object->clj)
+   :chatkit-configuration (some-> (.chatkitConfiguration s) impl/opt-get impl/sdk-object->clj)})
 
 (defn- thread-status->keyword [^com.openai.models.beta.chatkit.threads.ChatKitThread$Status status]
   (cond
@@ -119,12 +119,12 @@
     (.isClosed status) :closed))
 
 (defn- chatkit-thread->map [^ChatKitThread t]
-  (cond-> {:id (.id t) :created-at (.createdAt t)
-           :status (thread-status->keyword (.status t)) :user (.user t)}
+  (cond-> {:id (impl/opt-get (.id t)) :created-at (impl/opt-get (.createdAt t))
+           :status (thread-status->keyword (.statusOrThrow t)) :user (impl/opt-get (.user t))}
     (.isPresent (.title t)) (assoc :title (impl/opt-get (.title t)))))
 
 (defn- delete-response->map [^ThreadDeleteResponse r]
-  {:id (.id r) :deleted (.deleted r)})
+  {:id (impl/opt-get (.id r)) :deleted (impl/opt-get (.deleted r))})
 
 (defn create-session [^OpenAIClient client req]
   (impl/with-api-errors

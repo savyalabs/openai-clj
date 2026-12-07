@@ -41,7 +41,7 @@
                             :moderation :low
                             :safety-identifier "safe-user"
                             :partial-images 2})]
-    (is (= "a red fox" (.prompt p)))
+    (is (= "a red fox" (opt (.prompt p))))
     (is (= "gpt-image-1" (.asString ^ImageModel (opt (.model p)))))
     (is (= "1024x1536" (.asString ^ImageGenerateParams$Size (opt (.size p)))))
     (is (= "high" (.asString ^ImageGenerateParams$Quality (opt (.quality p)))))
@@ -67,7 +67,7 @@
                             :svg {:model "gpt-image-2.6"
                                   :reasoning {:effort :medium}}})
         svg (opt (.svg p))]
-    (is (= "gpt-image-2.6" (.model svg)))
+    (is (= "gpt-image-2.6" (opt (.model svg))))
     (is (= "medium" (.asString (opt (-> svg .reasoning opt .effort)))))))
 
 (deftest coerces-edit-bytes-with-filename
@@ -134,3 +134,11 @@
             :reasoning-tokens 3
             :total-tokens 33}
            (:svg-usage (response->map response))))))
+
+(deftest translates-edit-moderation
+  (let [p (edit-params {:image (.getBytes "png" "UTF-8")
+                        :prompt "edit"
+                        :moderation :low})]
+    (is (= "low" (.asString (opt (.moderation p))))))
+  (is (nil? (opt (.moderation (edit-params {:image (.getBytes "png" "UTF-8")
+                                            :prompt "edit"}))))))

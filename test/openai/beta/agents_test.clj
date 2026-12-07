@@ -93,10 +93,11 @@
             client (proxy [OpenAIClient] []
                      (beta [] beta-service))]
         (testing "request parameters"
-          (is (= "gpt-4o" (.model params)))
+          (is (= "gpt-4o" (openai.impl/opt-get (.model params))))
           (is (= "gpt-6.1-sol"
-                 (.model ^AgentCreateParams
-                         (build-params {:model :gpt-6.1-sol}))))
+                 (openai.impl/opt-get
+                  (.model ^AgentCreateParams
+                          (build-params {:model :gpt-6.1-sol})))))
           (is (= "planner"
                  (-> params ._additionalBodyProperties
                      (get "name") json-value->clj)))
@@ -124,7 +125,7 @@
                   :tools []
                   :updated-at 11}
                  (create-agent client request)))
-          (is (= "gpt-4o" (.model ^AgentCreateParams @captured))))
+          (is (= "gpt-4o" (openai.impl/opt-get (.model ^AgentCreateParams @captured)))))
         (testing "required fields"
           (is (= {:openai/error :missing-key :key :model}
                  (error-data #(build-params {}))))))

@@ -179,9 +179,9 @@
    (json/read-value (json/write-value-as-string x) wire-mapper)))
 
 (defn- client-secret-response->map [^ClientSecretCreateResponse response]
-  (let [session (.session response)]
-    {:value (.value response)
-     :expires-at (.expiresAt response)
+  (let [session (.sessionOrThrow response)]
+    {:value (impl/opt-get (.value response))
+     :expires-at (impl/opt-get (.expiresAt response))
      :session (cond
                 (.isRealtime session)
                 (let [x (.asRealtime session)]

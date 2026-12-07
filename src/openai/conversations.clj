@@ -30,7 +30,7 @@
     (.build b)))
 
 (defn- conversation->map [^Conversation c]
-  {:id (.id c) :created-at (.createdAt c)
+  {:id (impl/opt-get (.id c)) :created-at (impl/opt-get (.createdAt c))
    :metadata (impl/json-value->clj (._metadata c))})
 
 (defn create [^OpenAIClient client req]
@@ -58,7 +58,7 @@
   (impl/with-api-errors
     (let [^ConversationService svc (.conversations client)
           ^ConversationDeletedResource d (.delete svc id)]
-      {:id (.id d) :deleted (.deleted d)})))
+      {:id (impl/opt-get (.id d)) :deleted (impl/opt-get (.deleted d))})))
 
 (defn- ->includes [include]
   (mapv #(ResponseIncludable/of (impl/enum-name %)) include))
@@ -81,7 +81,7 @@
   (impl/with-api-errors
     (let [^ItemService svc (.items (.conversations client))
           ^ConversationItemList result (.create svc (->item-create-params conversation-id req))]
-      (mapv item->map (.data result)))))
+      (mapv item->map (impl/opt-get (.data result))))))
 
 (defn- ->item-retrieve-params ^ItemRetrieveParams
   [^String conversation-id ^String item-id include]

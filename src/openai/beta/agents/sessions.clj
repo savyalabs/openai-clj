@@ -10,6 +10,9 @@
                                            AgentSessionDeleted
                                            EnvironmentParam)
            (com.openai.models.beta.agents.sessions SessionCreateParams
+                                                    SessionCreateParams$AccessPrograms
+                                                    SessionCreateParams$AccessPrograms$Builder
+                                                    SessionCreateParams$AccessPrograms$Cyber
                                                     SessionCreateParams$Agent
                                                     SessionCreateParams$Agent$Builder
                                                     SessionCreateParams$Agent$ServiceTier
@@ -27,6 +30,9 @@
                                                     SessionListParams$Metadata
                                                     SessionRetrieveParams
                                                     SessionUpdateParams
+                                                    SessionUpdateParams$AccessPrograms
+                                                    SessionUpdateParams$AccessPrograms$Builder
+                                                    SessionUpdateParams$AccessPrograms$Cyber
                                                     SessionUpdateParams$Metadata
                                                     SessionUpdateParams$PromptCacheOptions
                                                     SessionUpdateParams$Review
@@ -62,7 +68,7 @@
   (.convert (json-value x) target))
 
 (defn- normalize-map [x]
-  (let [enum-keys #{"object" "role" "review" "status" "type"}]
+  (let [enum-keys #{"cyber" "object" "role" "review" "status" "type"}]
     (walk/postwalk
      (fn [v]
        (if (map? v)
@@ -126,6 +132,20 @@
     (when (some? limit) (.limit b (long limit)))
     (.build b)))
 
+(defn- ->create-access-programs ^SessionCreateParams$AccessPrograms [{:keys [cyber]}]
+  (let [^SessionCreateParams$AccessPrograms$Builder b
+        (SessionCreateParams$AccessPrograms/builder)]
+    (when cyber
+      (.cyber b (SessionCreateParams$AccessPrograms$Cyber/of (impl/enum-name cyber))))
+    (.build b)))
+
+(defn- ->update-access-programs ^SessionUpdateParams$AccessPrograms [{:keys [cyber]}]
+  (let [^SessionUpdateParams$AccessPrograms$Builder b
+        (SessionUpdateParams$AccessPrograms/builder)]
+    (when cyber
+      (.cyber b (SessionUpdateParams$AccessPrograms$Cyber/of (impl/enum-name cyber))))
+    (.build b)))
+
 (defn- ->create-prompt-cache-options ^SessionCreateParams$PromptCacheOptions [m]
   (sdk-value m SessionCreateParams$PromptCacheOptions))
 
@@ -136,7 +156,7 @@
   (sdk-value m SessionCreateParams$StreamOptions))
 
 (defn- ->session-create-params ^SessionCreateParams
-  [{:keys [environment agent agent-id input metadata review spend-control vault-ids prompt-cache-options stream-options] :as req}]
+  [{:keys [environment agent agent-id input metadata review spend-control vault-ids prompt-cache-options stream-options access-programs] :as req}]
   (when-not environment (impl/missing-key! :environment))
   (when-not (or agent-id agent) (impl/missing-key! :agent-id-or-agent))
   (let [b (SessionCreateParams/builder)]
@@ -149,9 +169,11 @@
     (when spend-control (.spendControl b (->create-spend-control spend-control)))
     (when prompt-cache-options (.promptCacheOptions b (->create-prompt-cache-options prompt-cache-options)))
     (when stream-options (.streamOptions b (->stream-options stream-options)))
+    (when access-programs (.accessPrograms b (->create-access-programs access-programs)))
     (when vault-ids (.vaultIds b ^java.util.List (vec vault-ids)))
     (doseq [[k v] (dissoc req :environment :agent :agent-id :input
-                          :metadata :review :spend-control :vault-ids :prompt-cache-options :stream-options)]
+                          :metadata :review :spend-control :vault-ids :prompt-cache-options :stream-options
+                          :access-programs)]
       (.putAdditionalBodyProperty b (wire-name k) (json-value v)))
     (.build b)))
 
@@ -162,7 +184,7 @@
       (.build)))
 
 (defn- ->session-update-params ^SessionUpdateParams
-  [session-id {:keys [metadata review spend-control prompt-cache-options vault-ids] :as req}]
+  [session-id {:keys [metadata review spend-control prompt-cache-options vault-ids access-programs] :as req}]
   (when-not session-id (impl/missing-key! :session-id))
   (let [b (SessionUpdateParams/builder)]
     (.sessionId b ^String session-id)
@@ -171,7 +193,8 @@
     (when spend-control (.spendControl b (->update-spend-control spend-control)))
     (when prompt-cache-options (.promptCacheOptions b (->update-prompt-cache-options prompt-cache-options)))
     (when vault-ids (.vaultIds b ^java.util.List (vec vault-ids)))
-    (doseq [[k v] (dissoc req :metadata :review :spend-control :prompt-cache-options :vault-ids)]
+    (when access-programs (.accessPrograms b (->update-access-programs access-programs)))
+    (doseq [[k v] (dissoc req :metadata :review :spend-control :prompt-cache-options :vault-ids :access-programs)]
       (.putAdditionalBodyProperty b (wire-name k) (json-value v)))
     (.build b)))
 

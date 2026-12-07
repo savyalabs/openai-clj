@@ -28,7 +28,7 @@
   (let [params (#'sessions/->session-create-params
                 {:environment {:type :openai-hosted :environment-id "env_123"}
                  :agent-id "agent_123"})
-        environment (.environment params)]
+        environment (.environmentOrThrow params)]
     (is (instance? EnvironmentParam environment))
     (is (= "env_123"
            (.get (.environmentId (.asOpenAIHosted environment)))))))
@@ -133,3 +133,29 @@
 
 (deftest session-delete-function-exists
   (is (some? (ns-resolve 'openai.beta.agents.sessions 'session-delete))))
+
+(deftest session-access-programs-reach-create-and-update-params
+  (let [^SessionCreateParams create
+        (#'sessions/->session-create-params
+         {:environment {:type :openai-hosted :environment-id "env_123"}
+          :agent-id "agent_123"
+          :access-programs {:cyber :daybreak-blue}})
+        ^SessionUpdateParams update
+        (#'sessions/->session-update-params
+         "sess_123" {:access-programs {:cyber :daybreak-red}})]
+    (is (= "daybreak_blue"
+           (-> create .accessPrograms .get .cyber .get .asString)))
+    (is (= "daybreak_red"
+           (-> update .accessPrograms .get .cyber .get .asString)))
+    (is (nil? (get (._additionalBodyProperties create) "access_programs")))
+    (is (nil? (get (._additionalBodyProperties update) "access_programs")))))
+
+(deftest session-output-includes-access-programs
+  (let [session (impl/sdk-input-object
+                 {:id "sess_123" :created-at 1 :last-active-at 2
+                  :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                  :metadata {} :object "agent_session" :status "idle"
+                  :access-programs {:cyber "daybreak_blue"}}
+                 com.openai.models.beta.agents.AgentSession)]
+    (is (= {:cyber :daybreak-blue}
+           (:access-programs (#'sessions/sdk-object->map session))))))

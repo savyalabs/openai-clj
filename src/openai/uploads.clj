@@ -26,17 +26,17 @@
       (.build)))
 
 (defn- file->map [^FileObject f]
-  (cond-> {:id (.id f) :bytes (.bytes f) :created-at (.createdAt f)
-           :filename (.filename f) :purpose (impl/->keyword (.asString (.purpose f)))
-           :status (impl/->keyword (.asString (.status f)))}
+  (cond-> {:id (impl/opt-get (.id f)) :bytes (impl/opt-get (.bytes f)) :created-at (impl/opt-get (.createdAt f))
+           :filename (.filenameOrThrow f) :purpose (impl/->keyword (.asString (.purposeOrThrow f)))
+           :status (impl/->keyword (.asString (.statusOrThrow f)))}
     (.isPresent (.expiresAt f)) (assoc :expires-at (impl/opt-get (.expiresAt f)))
     (.isPresent (.statusDetails f)) (assoc :status-details (impl/opt-get (.statusDetails f)))))
 
 (defn- upload->map [^Upload u]
-  (cond-> {:id (.id u) :filename (.filename u) :bytes (.bytes u)
-           :purpose (impl/->keyword (.purpose u))
-           :status (impl/->keyword (.asString (.status u)))
-           :created-at (.createdAt u) :expires-at (.expiresAt u)}
+  (cond-> {:id (impl/opt-get (.id u)) :filename (impl/opt-get (.filename u)) :bytes (impl/opt-get (.bytes u))
+           :purpose (impl/->keyword (.purposeOrThrow u))
+           :status (impl/->keyword (.asString (.statusOrThrow u)))
+           :created-at (impl/opt-get (.createdAt u)) :expires-at (impl/opt-get (.expiresAt u))}
     (.isPresent (.file u)) (assoc :file (file->map (impl/opt-get (.file u))))))
 
 (defn create [^OpenAIClient client req]
@@ -61,7 +61,7 @@
   (impl/with-api-errors
     (let [^PartService svc (.parts (.uploads client))
           ^UploadPart p (.create svc (->part-params upload-id data))]
-      {:id (.id p) :upload-id (.uploadId p) :created-at (.createdAt p)})))
+      {:id (impl/opt-get (.id p)) :upload-id (impl/opt-get (.uploadId p)) :created-at (impl/opt-get (.createdAt p))})))
 
 (defn- ->complete-params ^UploadCompleteParams
   [^String upload-id {:keys [part-ids md5]}]

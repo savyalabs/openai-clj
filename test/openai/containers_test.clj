@@ -17,10 +17,10 @@
          {:name "sandbox" :file-ids ["file-1" "file-2"]
           :expires-after {:anchor :last-active-at :minutes 30}})
         ^ContainerCreateParams$ExpiresAfter expires (opt (.expiresAfter p))]
-    (is (= "sandbox" (.name p)))
+    (is (= "sandbox" (opt (.name p))))
     (is (= ["file-1" "file-2"] (opt (.fileIds p))))
-    (is (= "last_active_at" (.asString (.anchor expires))))
-    (is (= 30 (.minutes expires)))))
+    (is (= "last_active_at" (.asString (opt (.anchor expires)))))
+    (is (= 30 (opt (.minutes expires))))))
 
 (deftest converts-container-response-with-present-only-optionals
   (let [base (-> (ContainerCreateResponse/builder)

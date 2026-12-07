@@ -1,6 +1,7 @@
 (ns openai.live-test
   (:require [clojure.test :refer [deftest is testing]]
             [jsonista.core :as json]
+            [openai.impl :as impl]
             [openai.live :as live])
   (:import (java.io ByteArrayInputStream)
            (com.openai.client OpenAIClient)
@@ -53,7 +54,7 @@
                               {:session {:model "gpt-live-1"
                                          :delegation {:type :client :acknowledgement-delay-ms 250}}
                                :transport {:sdp "offer"}})
-        ^MediaSessionConfig session (.session p)
+        ^MediaSessionConfig session (impl/opt-get (.session p))
         ^MediaSessionConfig$Delegation delegation (.get (.delegation session))
         ^ClientDelegation client (.asClient delegation)]
     (is (= 250 (.get (.acknowledgementDelayMs client))))))
@@ -68,11 +69,11 @@
                                                                                          :memory-limit :4g
                                                                                          :file-ids ["file_1"]}}]}}}
                                :transport {:sdp "offer"}})
-        delegation (.asResponses (.get (.delegation (.session p))))
-        responses (.responses delegation)
+        delegation (.asResponses (.get (.delegation (impl/opt-get (.session p)))))
+        responses (impl/opt-get (.responses delegation))
         shell (.asShell (first (.get (.tools responses))))
         environment (.asContainerAuto (.get (.environment shell)))]
-    (is (= "gpt-5" (.model responses)))
+    (is (= "gpt-5" (impl/opt-get (.model responses))))
     (is (= "4g" (.asString (.get (.memoryLimit environment)))))
     (is (= ["file_1"] (.get (.fileIds environment))))))
 
@@ -88,7 +89,7 @@
                                                                            :allowed-tools {:tool-names ["search"]}
                                                                            :require-approval {:always {:read-only true}}}]}}}
                                :transport {:sdp "offer"}})
-        tool (-> p .session .delegation .get .asResponses .responses .tools .get first .asTypedMcp)]
+        tool (-> p .session impl/opt-get .delegation .get .asResponses .responses impl/opt-get .tools .get first .asTypedMcp)]
     (is (= "docs" (.get (.serverLabel tool))))
     (is (= "https://docs.example/mcp" (.get (.serverUrl tool))))
     (is (= ["direct"] (mapv #(.asString %) (.get (.allowedCallers tool)))))
@@ -119,20 +120,20 @@
             client (proxy [OpenAIClient] []
                      (live [] service))]
         (testing "request parameters"
-          (is (= "gpt-live-1" (-> params .session .model .asString)))
+          (is (= "gpt-live-1" (-> params .session impl/opt-get .model impl/opt-get .asString)))
           (is (= "Be concise."
-                 (-> params .session ._additionalProperties
+                 (-> params .session impl/opt-get ._allProperties
                      (get "instructions") json-value->clj)))
           (is (= {:input {:format {:type "audio/pcm" :rate 24000}}}
-                 (-> params .session ._additionalProperties
+                 (-> params .session impl/opt-get ._allProperties
                      (get "audio") json-value->clj)))
-          (is (= "offer" (-> params .transport .sdp)))
-          (is (= "webrtc" (-> params .transport ._type json-value->clj))))
+          (is (= "offer" (-> params .transport impl/opt-get .sdp impl/opt-get)))
+          (is (= "webrtc" (-> params .transport impl/opt-get ._type json-value->clj))))
         (testing "service call and response"
           (is (= {:session {:id "sess_1"}
                   :transport {:sdp "answer"}}
                  (live-create client request)))
-          (is (= "offer" (-> ^LiveCreateParams @captured .transport .sdp)))))
+          (is (= "offer" (-> ^LiveCreateParams @captured .transport impl/opt-get .sdp impl/opt-get)))))
       (is false "openai.live/live-create is not implemented"))))
 
 (deftest accepts-live-session
@@ -152,13 +153,13 @@
                      (live [] service))]
         (testing "request parameters"
           (is (= "sess_1" (.get (.sessionId params))))
-          (is (= "gpt-live-1" (-> params .session .model .asString)))
-          (is (= "live" (-> params .session ._type json-value->clj)))
+          (is (= "gpt-live-1" (-> params .session impl/opt-get .model impl/opt-get .asString)))
+          (is (= "live" (-> params .session impl/opt-get ._type json-value->clj)))
           (is (= "Answer the call."
-                 (-> params .session ._additionalProperties
+                 (-> params .session impl/opt-get ._allProperties
                      (get "instructions") json-value->clj)))
           (is (= {:output {:voice "alloy"}}
-                 (-> params .session ._additionalProperties
+                 (-> params .session impl/opt-get ._allProperties
                      (get "audio") json-value->clj))))
         (testing "service call"
           (is (nil? (session-accept client "sess_1" session)))
@@ -177,7 +178,7 @@
         (#'live/->media-session {:model :gpt-live-1
                                  :audio {:output {:voice :shida}}})]
     (is (= {:output {:voice "shida"}}
-           (-> session ._additionalProperties (get "audio") json-value->clj)))))
+           (-> session ._allProperties (get "audio") json-value->clj)))))
 
 (deftest live-safety-identifier-reaches-typed-sdk-fields
   (let [^MediaSessionConfig media (#'live/->media-session {:model :gpt-live-1 :safety-identifier "user_1"})
@@ -197,7 +198,7 @@
 (deftest live-media-session-accepts-gpt-live-1-1
   (let [^MediaSessionConfig media
         (#'live/->media-session {:model :gpt-live-1.1})]
-    (is (= "gpt-live-1.1" (-> media .model .asString)))))
+    (is (= "gpt-live-1.1" (-> media .model impl/opt-get .asString)))))
 
 (deftest hangs-up-live-session
   (let [build-params (ns-resolve 'openai.live '->session-hangup-params)
@@ -232,9 +233,9 @@
             client (proxy [OpenAIClient] []
                      (live [] service))]
         (is (= "sess_1" (.get (.sessionId params))))
-        (is (= "tel:+15551234567" (.targetUri params)))
+        (is (= "tel:+15551234567" (impl/opt-get (.targetUri params))))
         (is (nil? (session-refer client "sess_1" "tel:+15551234567")))
-        (is (= "tel:+15551234567" (.targetUri ^SessionReferParams @captured)))
+        (is (= "tel:+15551234567" (impl/opt-get (.targetUri ^SessionReferParams @captured))))
         (is (= {:openai/error :missing-key :key :session-id}
                (error-data #(session-refer client nil "tel:+15551234567"))))
         (is (= {:openai/error :missing-key :key :target-uri}
@@ -254,9 +255,9 @@
             client (proxy [OpenAIClient] []
                      (live [] service))]
         (is (= "sess_1" (.get (.sessionId params))))
-        (is (= 486 (.statusCode params)))
+        (is (= 486 (impl/opt-get (.statusCode params))))
         (is (nil? (session-reject client "sess_1" 486)))
-        (is (= 486 (.statusCode ^SessionRejectParams @captured)))
+        (is (= 486 (impl/opt-get (.statusCode ^SessionRejectParams @captured))))
         (is (= {:openai/error :missing-key :key :session-id}
                (error-data #(session-reject client nil 486))))
         (is (= {:openai/error :missing-key :key :status-code}
@@ -290,20 +291,20 @@
                      (live [] service))]
         (testing "request parameters"
           (is (= "sess_1" (.get (.sessionId params))))
-          (is (= "fork-offer" (-> params .transport .sdp)))
-          (is (= "webrtc" (-> params .transport ._type json-value->clj)))
+          (is (= "fork-offer" (-> params .transport impl/opt-get .sdp impl/opt-get)))
+          (is (= "webrtc" (-> params .transport impl/opt-get ._type json-value->clj)))
           (is (= true (-> ^MediaSessionForkConfig (.get (.session params))
-                          ._additionalProperties (get "store") json-value->clj)))
+                          ._allProperties (get "store") json-value->clj)))
           (is (= {:data_channel {:type "webrtc"}}
                  (-> ^MediaSessionForkConfig (.get (.session params))
-                     ._additionalProperties
+                     ._allProperties
                      (get "client") json-value->clj)))
           (is (not (.isPresent (.session inherited)))))
         (testing "service call and response"
           (is (= {:session {:id "sess_2"}
                   :transport {:sdp "fork-answer"}}
                  (session-fork client "sess_1" request)))
-          (is (= "fork-offer" (-> ^SessionForkParams @captured .transport .sdp))))
+          (is (= "fork-offer" (-> ^SessionForkParams @captured .transport impl/opt-get .sdp impl/opt-get))))
         (testing "required fields"
           (is (= {:openai/error :missing-key :key :session-id}
                  (error-data #(session-fork client nil request))))

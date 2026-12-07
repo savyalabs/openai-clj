@@ -39,18 +39,18 @@
     (.build b)))
 
 (defn- create-response->map [^ContainerCreateResponse c]
-  (cond-> {:id (.id c) :name (.name c) :created-at (.createdAt c)
-           :status (impl/->keyword (.status c))}
+  (cond-> {:id (impl/opt-get (.id c)) :name (impl/opt-get (.name c)) :created-at (impl/opt-get (.createdAt c))
+           :status (impl/->keyword (impl/opt-get (.status c)))}
     (.isPresent (.lastActiveAt c)) (assoc :last-active-at (impl/opt-get (.lastActiveAt c)))))
 
 (defn- retrieve-response->map [^ContainerRetrieveResponse c]
-  (cond-> {:id (.id c) :name (.name c) :created-at (.createdAt c)
-           :status (impl/->keyword (.status c))}
+  (cond-> {:id (impl/opt-get (.id c)) :name (impl/opt-get (.name c)) :created-at (impl/opt-get (.createdAt c))
+           :status (impl/->keyword (impl/opt-get (.status c)))}
     (.isPresent (.lastActiveAt c)) (assoc :last-active-at (impl/opt-get (.lastActiveAt c)))))
 
 (defn- list-response->map [^ContainerListResponse c]
-  (cond-> {:id (.id c) :name (.name c) :created-at (.createdAt c)
-           :status (impl/->keyword (.status c))}
+  (cond-> {:id (impl/opt-get (.id c)) :name (impl/opt-get (.name c)) :created-at (impl/opt-get (.createdAt c))
+           :status (impl/->keyword (impl/opt-get (.status c)))}
     (.isPresent (.lastActiveAt c)) (assoc :last-active-at (impl/opt-get (.lastActiveAt c)))))
 
 (defn create [^OpenAIClient client req]
@@ -97,14 +97,14 @@
     (.build b)))
 
 (defn- create-file->map [^FileCreateResponse f]
-  {:id (.id f) :bytes (.bytes f) :container-id (.containerId f)
-   :created-at (.createdAt f) :path (.path f) :source (.source f)})
+  {:id (impl/opt-get (.id f)) :bytes (impl/opt-get (.bytes f)) :container-id (impl/opt-get (.containerId f))
+   :created-at (impl/opt-get (.createdAt f)) :path (impl/opt-get (.path f)) :source (impl/opt-get (.source f))})
 (defn- retrieve-file->map [^FileRetrieveResponse f]
-  {:id (.id f) :bytes (.bytes f) :container-id (.containerId f)
-   :created-at (.createdAt f) :path (.path f) :source (.source f)})
+  {:id (impl/opt-get (.id f)) :bytes (impl/opt-get (.bytes f)) :container-id (impl/opt-get (.containerId f))
+   :created-at (impl/opt-get (.createdAt f)) :path (impl/opt-get (.path f)) :source (impl/opt-get (.source f))})
 (defn- list-file->map [^FileListResponse f]
-  {:id (.id f) :bytes (.bytes f) :container-id (.containerId f)
-   :created-at (.createdAt f) :path (.path f) :source (.source f)})
+  {:id (impl/opt-get (.id f)) :bytes (impl/opt-get (.bytes f)) :container-id (impl/opt-get (.containerId f))
+   :created-at (impl/opt-get (.createdAt f)) :path (impl/opt-get (.path f)) :source (impl/opt-get (.source f))})
 
 (defn create-file [^OpenAIClient client ^String container-id req]
   (impl/with-api-errors

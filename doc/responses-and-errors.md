@@ -38,7 +38,7 @@ All failures throw `ex-info` keyed `:openai/error` in `ex-data`:
   :error-type <kw>}` where `:error-type` is one of `:bad-request`,
   `:unauthorized`, `:permission-denied`, `:not-found`,
   `:unprocessable-entity`, `:rate-limit`, `:internal-server`, or
-  `:unexpected-status`. Responses and video creation errors may also include
+  `:unexpected-status`. Responses errors may also include
   `:misalignment`, with optional `:detailed-explanation`, `:error-type` (a
   kebab-case keyword), and `:steer` keys. The original SDK exception is
   preserved as `(ex-cause e)`.

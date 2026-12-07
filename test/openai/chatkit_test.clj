@@ -21,8 +21,8 @@
   (let [^SessionCreateParams p (#'chatkit/->create-params
                                  {:workflow {:id "wf_x" :version "1"}
                                   :user "u"})]
-    (is (= "wf_x" (.id (.workflow p))))
-    (is (= "u" (.user p))))
+    (is (= "wf_x" (openai.impl/opt-get (.id (openai.impl/opt-get (.workflow p))))))
+    (is (= "u" (openai.impl/opt-get (.user p)))))
   (testing "workflow is required"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Missing required key :workflow"
                           (#'chatkit/->create-params {}))))

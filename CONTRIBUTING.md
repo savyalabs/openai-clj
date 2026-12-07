@@ -18,7 +18,7 @@ The library uses one `deps.edn` file. Source files are under `src/openai/`:
 | `openai.impl` | internal helpers shared across the API namespaces |
 | `openai.audio` / `openai.images` / `openai.moderations` | audio, image, and moderation endpoints |
 | `openai.realtime` | Realtime WebSocket API |
-| `openai.completions`, `openai.conversations`, `openai.vector-stores`, `openai.fine-tuning`, `openai.evals`, `openai.admin`, … | one namespace per remaining API area |
+| `openai.completions`, `openai.conversations`, `openai.vector-stores`, `openai.fine-tuning`, `openai.admin`, … | one namespace per remaining API area |
 
 Code must stay reflection-free (`*warn-on-reflection*` is on). Expected
 failures throw `ex-info` with a `:openai/error` key.

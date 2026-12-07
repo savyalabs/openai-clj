@@ -117,15 +117,15 @@
                  :name "GITHUB_TOKEN"}})
         (testing "static bearer request"
           (let [^CredentialCreateParams params (first @captured)
-                auth (json-value->clj (.auth params))]
+                auth (json-value->clj (.authOrThrow params))]
             (is (= "vault_1" (.get (.vaultId params))))
-            (is (= "Test credential" (.name params)))
+            (is (= "Test credential" (impl/opt-get (.name params))))
             (is (= "static_bearer" (:type auth)))
             (is (= "test-secret-value" (:token auth)))
             (is (= "https://example.test/mcp" (:mcp-server-url auth)))))
         (testing "MCP OAuth request remains schema-forward-compatible"
           (let [^CredentialCreateParams params (second @captured)
-                auth (json-value->clj (.auth params))]
+                auth (json-value->clj (.authOrThrow params))]
             (is (= "mcp_oauth" (:type auth)))
             (is (= "test-access-token" (:access-token auth)))
             (is (= "test-refresh-token" (get-in auth [:refresh :refresh-token])))
@@ -133,7 +133,7 @@
                    (get-in auth [:refresh :token-endpoint-auth :type])))))
         (testing "environment variable request"
           (let [^CredentialCreateParams params (nth @captured 2)
-                auth (json-value->clj (.auth params))]
+                auth (json-value->clj (.authOrThrow params))]
             (is (= {:type "environment_variable" :name "GITHUB_TOKEN"} auth))))
         (testing "response"
           (is (= {:id "cred_1"
@@ -178,12 +178,12 @@
                                        {:metadata {:team "platform"}})]
         (is (= "platform"
                (.asStringOrThrow
-                (get (._additionalProperties
+                (get (._allProperties
                       (impl/opt-get (.metadata ^CredentialCreateParams (first @captured))))
                      "team"))))
         (is (= "platform"
                (.asStringOrThrow
-                (get (._additionalProperties
+                (get (._allProperties
                       (impl/opt-get (.metadata ^CredentialUpdateParams (second @captured))))
                      "team"))))
         (is (= {:team "platform"} (:metadata created)))

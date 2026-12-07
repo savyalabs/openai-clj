@@ -2,7 +2,7 @@
   "Clojure wrapper for the OpenAI Fine-tuning API."
   (:require [openai.impl :as impl])
   (:import (com.openai.client OpenAIClient)
-           (com.openai.core JsonValue)
+           (com.openai.core JsonField JsonValue)
            (com.openai.models.finetuning.jobs FineTuningJob FineTuningJob$Error
                                                 FineTuningJob$Hyperparameters
                                                 FineTuningJob$Hyperparameters$BatchSize
@@ -23,6 +23,7 @@
                                                          GraderRunResponse$Metadata
                                                          GraderRunResponse$Metadata$Errors
                                                          GraderRunResponse$Metadata$Scores
+                                                         GraderRunResponse$Metadata$TokenUsage
                                                          GraderRunResponse$ModelGraderTokenUsagePerModel
                                                          GraderRunResponse$SubRewards
                                                          GraderValidateParams GraderValidateResponse
@@ -75,11 +76,11 @@
     (assoc :n-epochs (epochs-or-auto (impl/opt-get (.nEpochs hyperparameters))))))
 
 (defn- job-error->map [^FineTuningJob$Error error]
-  (cond-> {:code (.code error) :message (.message error)}
+  (cond-> {:code (impl/opt-get (.code error)) :message (impl/opt-get (.message error))}
     (.isPresent (.param error)) (assoc :param (impl/opt-get (.param error)))))
 
 (defn- metadata->map [^FineTuningJob$Metadata metadata]
-  (json-properties->map (._additionalProperties metadata)))
+  (json-properties->map (dissoc (into {} (._allProperties metadata)) "metadata")))
 
 (defn- ->job-create-params ^JobCreateParams
   [{:keys [model training-file validation-file suffix seed metadata
@@ -97,11 +98,11 @@
     (.build b)))
 
 (defn- job->map [^FineTuningJob j]
-  (cond-> {:id (.id j) :model (.model j)
-           :status (impl/->keyword (.asString (.status j)))
-           :created-at (.createdAt j) :training-file (.trainingFile j)
-           :hyperparameters (hyperparameters->map (.hyperparameters j))
-           :result-files (vec (.resultFiles j)) :seed (.seed j)}
+  (cond-> {:id (impl/opt-get (.id j)) :model (impl/opt-get (.model j))
+           :status (impl/->keyword (.asString ^com.openai.models.finetuning.jobs.FineTuningJob$Status (impl/opt-get (.status j))))
+           :created-at (impl/opt-get (.createdAt j)) :training-file (impl/opt-get (.trainingFile j))
+           :hyperparameters (hyperparameters->map (impl/opt-get (.hyperparameters j)))
+           :result-files (vec (impl/opt-get (.resultFiles j))) :seed (impl/opt-get (.seed j))}
     (.isPresent (.finishedAt j)) (assoc :finished-at (impl/opt-get (.finishedAt j)))
     (.isPresent (.fineTunedModel j)) (assoc :fine-tuned-model (impl/opt-get (.fineTunedModel j)))
     (.isPresent (.validationFile j)) (assoc :validation-file (impl/opt-get (.validationFile j)))
@@ -110,9 +111,9 @@
     (.isPresent (.metadata j)) (assoc :metadata (metadata->map (impl/opt-get (.metadata j))))))
 
 (defn- event->map [^FineTuningJobEvent event]
-  (cond-> {:id (.id event) :created-at (.createdAt event)
-           :level (impl/->keyword (.asString (.level event)))
-           :message (.message event)
+  (cond-> {:id (impl/opt-get (.id event)) :created-at (impl/opt-get (.createdAt event))
+           :level (impl/->keyword (.asString ^com.openai.models.finetuning.jobs.FineTuningJobEvent$Level (impl/opt-get (.level event))))
+           :message (impl/opt-get (.message event))
            :data (json-value->clj (._data event))}
     (.isPresent (.type event))
     (assoc :type (impl/->keyword (.asString ^com.openai.models.finetuning.jobs.FineTuningJobEvent$Type
@@ -129,20 +130,20 @@
     (.isPresent (.validMeanTokenAccuracy metrics)) (assoc :valid-mean-token-accuracy (impl/opt-get (.validMeanTokenAccuracy metrics)))))
 
 (defn- checkpoint->map [^FineTuningJobCheckpoint checkpoint]
-  {:id (.id checkpoint) :created-at (.createdAt checkpoint)
-   :fine-tuned-model-checkpoint (.fineTunedModelCheckpoint checkpoint)
-   :fine-tuning-job-id (.fineTuningJobId checkpoint)
-   :metrics (checkpoint-metrics->map (.metrics checkpoint))
-   :step-number (.stepNumber checkpoint)})
+  {:id (impl/opt-get (.id checkpoint)) :created-at (impl/opt-get (.createdAt checkpoint))
+   :fine-tuned-model-checkpoint (impl/opt-get (.fineTunedModelCheckpoint checkpoint))
+   :fine-tuning-job-id (impl/opt-get (.fineTuningJobId checkpoint))
+   :metrics (checkpoint-metrics->map (impl/opt-get (.metrics checkpoint)))
+   :step-number (impl/opt-get (.stepNumber checkpoint))})
 
 (defn- permission-create->map [^PermissionCreateResponse permission]
-  {:id (.id permission) :created-at (.createdAt permission) :project-id (.projectId permission)})
+  {:id (impl/opt-get (.id permission)) :created-at (impl/opt-get (.createdAt permission)) :project-id (impl/opt-get (.projectId permission))})
 
 (defn- permission-list->map [^PermissionListResponse permission]
-  {:id (.id permission) :created-at (.createdAt permission) :project-id (.projectId permission)})
+  {:id (impl/opt-get (.id permission)) :created-at (impl/opt-get (.createdAt permission)) :project-id (impl/opt-get (.projectId permission))})
 
 (defn- permission-delete->map [^PermissionDeleteResponse response]
-  {:id (.id response) :deleted (.deleted response)})
+  {:id (impl/opt-get (.id response)) :deleted (impl/opt-get (.deleted response))})
 
 (defn create-job [^OpenAIClient client req]
   (impl/with-api-errors
@@ -244,17 +245,17 @@
                     {:openai/error :unsupported-grader-type :type type}))))
 
 (defn- grader-errors->map [^GraderRunResponse$Metadata$Errors errors]
-  (cond-> {:formula-parse-error (.formulaParseError errors)
-           :invalid-variable-error (.invalidVariableError errors)
-           :model-grader-parse-error (.modelGraderParseError errors)
-           :model-grader-refusal-error (.modelGraderRefusalError errors)
-           :model-grader-server-error (.modelGraderServerError errors)
-           :other-error (.otherError errors)
-           :python-grader-runtime-error (.pythonGraderRuntimeError errors)
-           :python-grader-server-error (.pythonGraderServerError errors)
-           :sample-parse-error (.sampleParseError errors)
-           :truncated-observation-error (.truncatedObservationError errors)
-           :unresponsive-reward-error (.unresponsiveRewardError errors)}
+  (cond-> {:formula-parse-error (impl/opt-get (.formulaParseError errors))
+           :invalid-variable-error (impl/opt-get (.invalidVariableError errors))
+           :model-grader-parse-error (impl/opt-get (.modelGraderParseError errors))
+           :model-grader-refusal-error (impl/opt-get (.modelGraderRefusalError errors))
+           :model-grader-server-error (impl/opt-get (.modelGraderServerError errors))
+           :other-error (impl/opt-get (.otherError errors))
+           :python-grader-runtime-error (impl/opt-get (.pythonGraderRuntimeError errors))
+           :python-grader-server-error (impl/opt-get (.pythonGraderServerError errors))
+           :sample-parse-error (impl/opt-get (.sampleParseError errors))
+           :truncated-observation-error (impl/opt-get (.truncatedObservationError errors))
+           :unresponsive-reward-error (impl/opt-get (.unresponsiveRewardError errors))}
     (.isPresent (.modelGraderServerErrorDetails errors))
     (assoc :model-grader-server-error-details (impl/opt-get (.modelGraderServerErrorDetails errors)))
     (.isPresent (.pythonGraderRuntimeErrorDetails errors))
@@ -262,36 +263,49 @@
     (.isPresent (.pythonGraderServerErrorType errors))
     (assoc :python-grader-server-error-type (impl/opt-get (.pythonGraderServerErrorType errors)))))
 
+(defn- token-usage->clj
+  "Archived responses carry an integer; current ones carry a structured object."
+  [^GraderRunResponse$Metadata metadata]
+  (let [^JsonField field (._tokenUsage metadata)]
+    (if-let [n (impl/opt-get (.asNumber field))]
+      n
+      (when-let [^GraderRunResponse$Metadata$TokenUsage u (impl/opt-get (.tokenUsage metadata))]
+        (cond-> {}
+          (.isPresent (.promptTokens u)) (assoc :prompt-tokens (impl/opt-get (.promptTokens u)))
+          (.isPresent (.totalTokens u)) (assoc :total-tokens (impl/opt-get (.totalTokens u)))
+          (.isPresent (.cachedTokens u)) (assoc :cached-tokens (impl/opt-get (.cachedTokens u)))
+          (.isPresent (.completionTokens u)) (assoc :completion-tokens (impl/opt-get (.completionTokens u))))))))
+
 (defn- grader-metadata->map [^GraderRunResponse$Metadata metadata]
-  (cond-> {:errors (grader-errors->map (.errors metadata))
-           :execution-time (.executionTime metadata) :name (.name metadata)
+  (cond-> {:errors (grader-errors->map (impl/opt-get (.errors metadata)))
+           :execution-time (impl/opt-get (.executionTime metadata)) :name (impl/opt-get (.name metadata))
            :scores (json-properties->map
-                    (._additionalProperties ^GraderRunResponse$Metadata$Scores (.scores metadata)))
-           :type (.type metadata)}
+                    (._allProperties ^GraderRunResponse$Metadata$Scores (impl/opt-get (.scores metadata))))
+           :type (impl/opt-get (.type metadata))}
     (.isPresent (.sampledModelName metadata))
     (assoc :sampled-model-name (impl/opt-get (.sampledModelName metadata)))
-    (.isPresent (.tokenUsage metadata))
-    (assoc :token-usage (impl/opt-get (.tokenUsage metadata)))))
+    (some? (token-usage->clj metadata))
+    (assoc :token-usage (token-usage->clj metadata))))
 
 (defn- grader-run->map [^GraderRunResponse response]
-  {:metadata (grader-metadata->map (.metadata response))
+  {:metadata (grader-metadata->map (impl/opt-get (.metadata response)))
    :model-grader-token-usage-per-model
    (json-properties->map
-    (._additionalProperties ^GraderRunResponse$ModelGraderTokenUsagePerModel
-                            (.modelGraderTokenUsagePerModel response)))
-   :reward (.reward response)
+    (._allProperties ^GraderRunResponse$ModelGraderTokenUsagePerModel
+                     (impl/opt-get (.modelGraderTokenUsagePerModel response))))
+   :reward (impl/opt-get (.reward response))
    :sub-rewards (json-properties->map
-                 (._additionalProperties ^GraderRunResponse$SubRewards (.subRewards response)))})
+                 (._allProperties ^GraderRunResponse$SubRewards (impl/opt-get (.subRewards response))))})
 
 (defn- string-check-grader->map [^StringCheckGrader grader]
-  {:type :string-check :name (.name grader) :input (.input grader)
-   :reference (.reference grader)
-   :operation (impl/->keyword (.asString (.operation grader)))})
+  {:type :string-check :name (impl/opt-get (.name grader)) :input (impl/opt-get (.input grader))
+   :reference (impl/opt-get (.reference grader))
+   :operation (impl/->keyword (.asString ^StringCheckGrader$Operation (impl/opt-get (.operation grader))))})
 
 (defn- text-similarity-grader->map [^TextSimilarityGrader grader]
-  {:type :text-similarity :name (.name grader) :input (.input grader)
-   :reference (.reference grader)
-   :evaluation-metric (impl/->keyword (.asString (.evaluationMetric grader)))})
+  {:type :text-similarity :name (impl/opt-get (.name grader)) :input (impl/opt-get (.input grader))
+   :reference (impl/opt-get (.reference grader))
+   :evaluation-metric (impl/->keyword (.asString ^TextSimilarityGrader$EvaluationMetric (impl/opt-get (.evaluationMetric grader))))})
 
 (defn- validated-grader->map [^GraderValidateResponse$Grader grader]
   (cond (.isStringCheck grader) (string-check-grader->map (.asStringCheck grader))

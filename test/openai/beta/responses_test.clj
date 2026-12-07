@@ -102,7 +102,7 @@
     (is (= ["responses_multi_agent_v1"]
            (mapv #(.asString ^ResponseCreateParams$Beta %) (impl/opt-get (.betas p)))))
     (let [multi-agent (impl/opt-get (.multiAgent p))]
-      (is (true? (.enabled multi-agent)))
+      (is (true? (impl/opt-get (.enabled multi-agent))))
       (is (= 3 (impl/opt-get (.maxConcurrentSubagents multi-agent)))))
     (let [^ResponseCreateParams p (#'responses/->params
                                    {:model "gpt-beta"
@@ -143,7 +143,7 @@
                                 :prompt-cache-breakpoint {:ttl :12h}}
                                {:type :file :file-id "file_123"
                                 :prompt-cache-breakpoint {:ttl :30m}}]}]})
-        content (-> p .input impl/opt-get .asBetaResponse first .asMessage .content)]
+        content (-> p .input impl/opt-get .asBetaResponse first .asMessage .content impl/opt-get)]
     (is (= "30m" (-> content first .asInputText .promptCacheBreakpoint impl/opt-get .ttl impl/opt-get .asString)))
     (is (= "12h" (-> content second .asInputImage .promptCacheBreakpoint impl/opt-get .ttl impl/opt-get .asString)))
     (is (= "30m" (-> content (nth 2) .asInputFile .promptCacheBreakpoint impl/opt-get .ttl impl/opt-get .asString)))))
@@ -181,25 +181,25 @@
         context (first (impl/opt-get (.contextManagement p)))
         input (impl/opt-get (.input p))
         message (.asMessage (first (.asBetaResponse input)))
-        content (.content message)
+        content (impl/opt-get (.content message))
         tools (impl/opt-get (.tools p))]
-    (is (= "get_weather" (.name (.asFunction (first tools)))))
+    (is (= "get_weather" (impl/opt-get (.name (.asFunction (first tools))))))
     (is (.isProgrammaticToolCalling (second tools)))
     (is (= "low" (.asString (impl/opt-get (.verbosity (impl/opt-get (.text p)))))))
     (is (= "conv_beta" (.asId (impl/opt-get (.conversation p)))))
-    (is (= "omni-moderation-latest" (.model (impl/opt-get (.moderation p)))))
-    (is (= "pmpt_beta" (.id prompt)))
+    (is (= "omni-moderation-latest" (impl/opt-get (.model (impl/opt-get (.moderation p))))))
+    (is (= "pmpt_beta" (impl/opt-get (.id prompt))))
     (is (= "3" (impl/opt-get (.version prompt))))
     (is (= "Denver"
-           (.asStringOrThrow (get (._additionalProperties variables) "city"))))
-    (is (= "compaction" (.type context)))
+           (.asStringOrThrow (get (._allProperties variables) "city"))))
+    (is (= "compaction" (impl/opt-get (.type context))))
     (is (= 2000 (impl/opt-get (.compactThreshold context))))
     (is (= "24h" (.asString (impl/opt-get (.promptCacheRetention p)))))
     (is (= "12h" (-> p .promptCacheOptions impl/opt-get .ttl impl/opt-get .asString)))
     (is (= "resp_123"
            (-> p .promptCacheOptions impl/opt-get .comparisonResponseId impl/opt-get)))
     (is (true? (-> p .promptCacheOptions impl/opt-get .prewarm impl/opt-get)))
-    (is (= "look" (.text (.asInputText (first content)))))
+    (is (= "look" (impl/opt-get (.text (.asInputText (first content))))))
     (is (= "https://example.test/cat.png"
            (impl/opt-get (.imageUrl (.asInputImage (second content))))))
     (is (= "notes.txt"
@@ -243,14 +243,14 @@
         custom (.asCustomToolCallOutput (nth xs 4))
         search (.asToolSearchOutput (nth xs 5))
         approval (.asMcpApprovalResponse (nth xs 6))]
-    (is (= "data:image/png;base64,abc" (impl/opt-get (.imageUrl (.output computer)))))
-    (is (= "safe_1" (-> computer .acknowledgedSafetyChecks impl/opt-get first .id)))
-    (is (= "ok" (.output local-shell)))
-    (is (= 0 (-> shell .output first .outcome .asExit .exitCode)))
+    (is (= "data:image/png;base64,abc" (impl/opt-get (.imageUrl (impl/opt-get (.output computer))))))
+    (is (= "safe_1" (-> computer .acknowledgedSafetyChecks impl/opt-get first .id impl/opt-get)))
+    (is (= "ok" (impl/opt-get (.output local-shell))))
+    (is (= 0 (-> shell .output impl/opt-get first .outcome impl/opt-get .asExit .exitCode impl/opt-get)))
     (is (= "done" (impl/opt-get (.output patch))))
-    (is (= "{\"ok\":true}" (.asString (.output custom))))
-    (is (.isCustom (first (.tools search))))
-    (is (true? (.approve approval)))
+    (is (= "{\"ok\":true}" (.asString (impl/opt-get (.output custom)))))
+    (is (.isCustom (first (impl/opt-get (.tools search)))))
+    (is (true? (impl/opt-get (.approve approval))))
     (is (= "trusted" (impl/opt-get (.reason approval))))))
 
 (deftest builds-beta-tool-search-output-new-tool-variants
@@ -259,11 +259,11 @@
                :tools [{:type :mcp :server-label "docs"}
                        {:type :code-interpreter :container "auto"}
                        {:type :image-generation :model "gpt-image-1"}]})
-        tools (.tools (.asToolSearchOutput item))]
+        tools (impl/opt-get (.tools (.asToolSearchOutput item)))]
     (is (= true (.isMcp (first tools))))
-    (is (= "docs" (.serverLabel (.asMcp (first tools)))))
+    (is (= "docs" (impl/opt-get (.serverLabel (.asMcp (first tools))))))
     (is (= true (.isCodeInterpreter (second tools))))
-    (is (= "auto" (.asString (.container (.asCodeInterpreter (second tools))))))
+    (is (= "auto" (.asString (impl/opt-get (.container (.asCodeInterpreter (second tools)))))))
     (is (= true (.isImageGeneration (nth tools 2))))
     (is (= "gpt-image-1"
            (.asString (impl/opt-get (.model (.asImageGeneration (nth tools 2)))))))))
@@ -277,7 +277,7 @@
                         :frame-duration-ms 120
                         :svg {:model "gpt-image-2.6"
                               :reasoning {:effort :low}}}]})
-        tool (-> item .asToolSearchOutput .tools first .asImageGeneration)]
+        tool (-> item .asToolSearchOutput .tools impl/opt-get first .asImageGeneration)]
     (is (= "low" (-> tool .complexity impl/opt-get .asString)))
     (is (= 6 (impl/opt-get (.frameCount tool))))
     (is (= 120 (impl/opt-get (.frameDurationMs tool))))
@@ -287,9 +287,9 @@
 (deftest builds-beta-tool-search-output-function-tool
   (let [item (#'responses/->input-item
               {:type :tool-search-output :tools [{:type :function :name "get_weather"}]})
-        tool (first (.tools (.asToolSearchOutput item)))]
+        tool (first (impl/opt-get (.tools (.asToolSearchOutput item))))]
     (is (= true (.isFunction tool)))
-    (is (= "get_weather" (.name (.asFunction tool))))))
+    (is (= "get_weather" (impl/opt-get (.name (.asFunction tool)))))))
 
 (deftest accepts-all-beta-response-input-item-variants
   (doseq [[type item? item]
@@ -372,7 +372,7 @@
         tools (impl/opt-get (.tools p))]
     (is (.isFunction (nth tools 0)))
     (is (.isWebSearch (nth tools 1)))
-    (is (= ["vs_1"] (vec (.vectorStoreIds (.asFileSearch (nth tools 2))))))
+    (is (= ["vs_1"] (vec (impl/opt-get (.vectorStoreIds (.asFileSearch (nth tools 2)))))))
     (is (.isMcp (nth tools 3)))
     (is (.isCodeInterpreter (nth tools 4)))
     (is (.isProgrammaticToolCalling (nth tools 5)))
@@ -429,7 +429,7 @@
                                            {:model "gpt-beta"
                                             :input "hi"
                                             :tool-choice {:type :programmatic-tool-calling}})))]
-    (is (= "weather" (.name (.asBetaToolChoiceFunction function-choice))))
+    (is (= "weather" (impl/opt-get (.name (.asBetaToolChoiceFunction function-choice)))))
     (is (.isBetaSpecificProgrammaticToolCallingParam programmatic-choice))))
 
 (deftest translates-beta-operation-params
@@ -587,7 +587,7 @@
             :text {:format {:type :text}}}
            mapped))
     (is (.isConfigurationUpdate rebuilt))
-    (is (.isText (-> rebuilt .asConfigurationUpdate .text impl/opt-get .format)))))
+    (is (.isText (impl/opt-get (-> rebuilt .asConfigurationUpdate .text impl/opt-get .format))))))
 
 (deftest beta-response-tool-usage-converts
   (let [tool-usage (-> (BetaResponse$ToolUsage/builder)
@@ -649,9 +649,9 @@
               first)
         rebuilt (#'responses/->input-item m)]
     (is (.isFunctionCall rebuilt))
-    (is (= "call_beta" (.callId (.asFunctionCall rebuilt))))
+    (is (= "call_beta" (impl/opt-get (.callId (.asFunctionCall rebuilt)))))
     (is (= "{\"city\":\"Denver\"}"
-           (.arguments (.asFunctionCall rebuilt))))))
+           (impl/opt-get (.arguments (.asFunctionCall rebuilt)))))))
 
 (deftest round-trips-beta-output-message-as-input
   (let [item (BetaResponseOutputItem/ofMessage
@@ -671,7 +671,7 @@
               first)
         rebuilt (#'responses/->input-item m)]
     (is (.isBetaResponseOutputMessage rebuilt))
-    (is (= "msg_beta" (.id (.asBetaResponseOutputMessage rebuilt))))))
+    (is (= "msg_beta" (impl/opt-get (.id (.asBetaResponseOutputMessage rebuilt)))))))
 
 (deftest round-trips-beta-agent-output-as-input
   (let [item (BetaResponseOutputItem/ofAgentMessage

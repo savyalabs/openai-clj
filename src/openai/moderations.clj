@@ -48,45 +48,45 @@
     (.build b)))
 
 (defn- categories->map [^Moderation$Categories c]
-  (cond-> {:harassment (.harassment c)
-           :harassment-threatening (.harassmentThreatening c)
-           :hate (.hate c) :hate-threatening (.hateThreatening c)
-           :self-harm (.selfHarm c) :self-harm-instructions (.selfHarmInstructions c)
-           :self-harm-intent (.selfHarmIntent c) :sexual (.sexual c)
-           :sexual-minors (.sexualMinors c) :violence (.violence c)
-           :violence-graphic (.violenceGraphic c)}
+  (cond-> {:harassment (impl/opt-get (.harassment c))
+           :harassment-threatening (impl/opt-get (.harassmentThreatening c))
+           :hate (impl/opt-get (.hate c)) :hate-threatening (impl/opt-get (.hateThreatening c))
+           :self-harm (impl/opt-get (.selfHarm c)) :self-harm-instructions (impl/opt-get (.selfHarmInstructions c))
+           :self-harm-intent (impl/opt-get (.selfHarmIntent c)) :sexual (impl/opt-get (.sexual c))
+           :sexual-minors (impl/opt-get (.sexualMinors c)) :violence (impl/opt-get (.violence c))
+           :violence-graphic (impl/opt-get (.violenceGraphic c))}
     (.isPresent (.illicit c)) (assoc :illicit (impl/opt-get (.illicit c)))
     (.isPresent (.illicitViolent c)) (assoc :illicit-violent (impl/opt-get (.illicitViolent c)))))
 
 (defn- scores->map [^Moderation$CategoryScores s]
-  {:harassment (.harassment s) :harassment-threatening (.harassmentThreatening s)
-   :hate (.hate s) :hate-threatening (.hateThreatening s)
-   :illicit (.illicit s) :illicit-violent (.illicitViolent s)
-   :self-harm (.selfHarm s) :self-harm-instructions (.selfHarmInstructions s)
-   :self-harm-intent (.selfHarmIntent s) :sexual (.sexual s)
-   :sexual-minors (.sexualMinors s) :violence (.violence s)
-   :violence-graphic (.violenceGraphic s)})
+  {:harassment (impl/opt-get (.harassment s)) :harassment-threatening (impl/opt-get (.harassmentThreatening s))
+   :hate (impl/opt-get (.hate s)) :hate-threatening (impl/opt-get (.hateThreatening s))
+   :illicit (impl/opt-get (.illicit s)) :illicit-violent (impl/opt-get (.illicitViolent s))
+   :self-harm (impl/opt-get (.selfHarm s)) :self-harm-instructions (impl/opt-get (.selfHarmInstructions s))
+   :self-harm-intent (impl/opt-get (.selfHarmIntent s)) :sexual (impl/opt-get (.sexual s))
+   :sexual-minors (impl/opt-get (.sexualMinors s)) :violence (impl/opt-get (.violence s))
+   :violence-graphic (impl/opt-get (.violenceGraphic s))})
 
 (defn- applied-types->map [^Moderation$CategoryAppliedInputTypes a]
   (let [convert #(mapv impl/->keyword %)]
-    {:harassment (convert (.harassment a))
-     :harassment-threatening (convert (.harassmentThreatening a))
-     :hate (convert (.hate a)) :hate-threatening (convert (.hateThreatening a))
-     :illicit (convert (.illicit a)) :illicit-violent (convert (.illicitViolent a))
-     :self-harm (convert (.selfHarm a))
-     :self-harm-instructions (convert (.selfHarmInstructions a))
-     :self-harm-intent (convert (.selfHarmIntent a))
-     :sexual (convert (.sexual a)) :sexual-minors (convert (.sexualMinors a))
-     :violence (convert (.violence a)) :violence-graphic (convert (.violenceGraphic a))}))
+    {:harassment (convert (impl/opt-get (.harassment a)))
+     :harassment-threatening (convert (impl/opt-get (.harassmentThreatening a)))
+     :hate (convert (impl/opt-get (.hate a))) :hate-threatening (convert (impl/opt-get (.hateThreatening a)))
+     :illicit (convert (impl/opt-get (.illicit a))) :illicit-violent (convert (impl/opt-get (.illicitViolent a)))
+     :self-harm (convert (impl/opt-get (.selfHarm a)))
+     :self-harm-instructions (convert (impl/opt-get (.selfHarmInstructions a)))
+     :self-harm-intent (convert (impl/opt-get (.selfHarmIntent a)))
+     :sexual (convert (impl/opt-get (.sexual a))) :sexual-minors (convert (impl/opt-get (.sexualMinors a)))
+     :violence (convert (impl/opt-get (.violence a))) :violence-graphic (convert (impl/opt-get (.violenceGraphic a)))}))
 
 (defn- moderation->map [^Moderation m]
-  {:flagged (.flagged m) :categories (categories->map (.categories m))
-   :category-scores (scores->map (.categoryScores m))
-   :category-applied-input-types (applied-types->map (.categoryAppliedInputTypes m))})
+  {:flagged (impl/opt-get (.flagged m)) :categories (categories->map (impl/opt-get (.categories m)))
+   :category-scores (scores->map (impl/opt-get (.categoryScores m)))
+   :category-applied-input-types (applied-types->map (impl/opt-get (.categoryAppliedInputTypes m)))})
 
 (defn- response->map [^ModerationCreateResponse response]
-  {:id (.id response) :model (.model response)
-   :results (mapv moderation->map (.results response))})
+  {:id (impl/opt-get (.id response)) :model (impl/opt-get (.model response))
+   :results (mapv moderation->map (impl/opt-get (.results response)))})
 
 (defn create [^OpenAIClient client req]
   (impl/with-api-errors

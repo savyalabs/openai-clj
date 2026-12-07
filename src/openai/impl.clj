@@ -17,6 +17,8 @@
 
 (set! *warn-on-reflection* true)
 
+(declare json-value->clj opt-get)
+
 (defn service-error-type [e]
   (condp instance? e
     BadRequestException :bad-request
@@ -62,8 +64,10 @@
   (-> s str str/lower-case (str/replace "_" "-") keyword))
 
 (defn opt-get [o]
-  (when (.isPresent ^java.util.Optional o)
-    (.get ^java.util.Optional o)))
+  (if (instance? java.util.Optional o)
+    (when (.isPresent ^java.util.Optional o)
+      (.get ^java.util.Optional o))
+    o))
 
 (def json-mapper (json/object-mapper {:decode-key-fn true}))
 
