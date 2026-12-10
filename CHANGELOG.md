@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-09
+
+### Changed
+
+- Track openai-java and openai-java-bedrock 5.0.1 (bug fixes only; no public API change).
+
 ## [1.0.0] - 2026-12-06
 
 This is the first stable release. From 1.0.0 on, breaking changes (including
