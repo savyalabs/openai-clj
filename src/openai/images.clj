@@ -263,6 +263,8 @@
   (cond-> {:created (impl/opt-get (.created response))}
     (.isPresent (.data response))
     (assoc :data (mapv image->map (impl/opt-get (.data response))))
+    (.isPresent (.model response))
+    (assoc :model (impl/opt-get (.model response)))
     (.isPresent (.background response))
     (assoc :background (impl/->keyword (.asString ^ImagesResponse$Background (impl/opt-get (.background response)))))
     (.isPresent (.outputFormat response))
