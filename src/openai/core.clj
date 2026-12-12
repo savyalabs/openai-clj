@@ -507,8 +507,7 @@
   (when-not tools (impl/missing-key! :tools))
   (let [b (com.openai.models.responses.ResponseToolSearchOutputItemParam/builder)]
     (.tools b ^java.util.List
-            (mapv #(impl/sdk-input-object % com.openai.models.responses.ResponseToolSearchOutputItemParam$Tool)
-                  tools))
+            (mapv #(impl/sdk-input-object % Tool) tools))
     (when call-id (.callId b ^String call-id))
     (when id (.id b ^String id))
     (when execution

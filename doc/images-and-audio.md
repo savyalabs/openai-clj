@@ -2,6 +2,7 @@
 
 `openai.images` wraps image generation, edits, variations, and stream events.
 Binary inputs accept paths, byte arrays, or input streams.
+Image response maps include `:model` when the API returns the image model ID.
 
 `openai.audio` wraps speech creation, transcription, and translation.
 

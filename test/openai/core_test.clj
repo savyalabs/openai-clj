@@ -490,6 +490,16 @@
     (is (= "gpt-6.1-terra" (.asString (opt (.model response)))))
     (is (= "gpt-6.1-terra" (.asString (opt (.model chat)))))))
 
+(deftest gpt-6-3-astra-and-healthcare-models-pass-through
+  (doseq [model ["gpt-6.3-astra"
+                 "gpt-6.3-astra-healthcare"
+                 "gpt-6.3-luna-healthcare"
+                 "gpt-6.3-terra-healthcare"]]
+    (let [response (params {:model model :input "hi"})
+          chat (chat-params {:model model :messages [{:role :user :content "hi"}]})]
+      (is (= model (.asString (opt (.model response)))))
+      (is (= model (.asString (opt (.model chat))))))))
+
 (deftest gpt-6-rosalind-model-passes-through
   (let [response (params {:model "gpt-6-rosalind" :input "hi"})]
     (is (= "gpt-6-rosalind" (.asString (opt (.model response)))))))

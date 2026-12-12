@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
+### Added
+
+- Support beta Responses persistent reasoning, clock and video-read tools, and audio and hosted/client video inputs.
+- Return image model IDs in image response maps.
+- GPT-6.3 Astra and the Healthcare model IDs work in Responses and Chat Completions (model IDs are plain strings).
+
+### Changed
+
+- Track openai-java and openai-java-bedrock 5.1.0.
+
 ## [1.0.1] - 2026-12-09
 
 ### Changed

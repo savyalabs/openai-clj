@@ -90,6 +90,94 @@
         (.usage (empty-usage))
         (.build)))))
 
+(defn- json->output-item [m]
+  (impl/sdk-input-object m BetaResponseOutputItem))
+
+(deftest translates-beta-media-input-and-new-tools
+  (let [p (#'responses/->params
+           {:model "gpt-6.3-astra"
+            :input [{:role :user
+                     :content [{:type :input-audio
+                                :audio-url "https://example.test/voice.wav"
+                                :format {:type :audio-wav}
+                                :prompt-cache-breakpoint {:ttl :30m}}
+                               {:type :input-video
+                                :file-id "file_video"
+                                :execution :server}
+                               {:type :input-video
+                                :video-id "video_client"
+                                :execution :client}]}]
+            :reasoning {:experimental {:persistent {:deadline :24h}}}
+            :tools [{:type :clock}
+                    {:type :video-read :execution :client}]})
+        input (impl/opt-get (.input p))
+        message (-> input .asMediaInputItemList first .asUserMessage)
+        content (impl/opt-get (.content message))
+        tools (impl/opt-get (.tools p))]
+    (is (= "gpt-6.3-astra" (.asString (impl/opt-get (.model p)))))
+    (is (.isInputAudioUrl (first content)))
+    (is (= "https://example.test/voice.wav"
+           (-> content first .asInputAudioUrl .audioUrl impl/opt-get)))
+    (is (= "audio_wav"
+           (-> content first .asInputAudioUrl .format impl/opt-get
+               .asEncodedAudioFormatParam .type impl/opt-get .asString)))
+    (is (= "30m"
+           (-> content first .asInputAudioUrl .promptCacheBreakpoint impl/opt-get
+               .ttl impl/opt-get .asString)))
+    (is (.isHostedVideoReference (second content)))
+    (is (= "file_video" (-> content second .asHostedVideoReference .fileId impl/opt-get)))
+    (is (.isClientVideoReference (nth content 2)))
+    (is (= "video_client" (-> content (nth 2) .asClientVideoReference .videoId impl/opt-get)))
+    (is (= "24h"
+           (-> p .reasoning impl/opt-get .experimental impl/opt-get .persistent impl/opt-get
+               .deadline impl/opt-get .asString)))
+    (is (.isClock (first tools)))
+    (is (.isVideoRead (second tools)))
+    (is (= "client" (-> tools second .asVideoRead .execution impl/opt-get .asString)))))
+
+(deftest maps-new-beta-response-items-from-sdk-json
+  (let [items [(json->output-item {:type :clock-call
+                                   :id "clock_1"
+                                   :call-id "call_clock"})
+               (json->output-item {:type :clock-call-output
+                                   :id "clock_out_1"
+                                   :call-id "call_clock"
+                                   :output "2026-12-11T12:00:00Z"})
+               (json->output-item {:type :video-read-call
+                                   :id "video_1"
+                                   :call-id "call_video"
+                                   :execution :client
+                                   :modalities [:video]
+                                   :start-seconds 1.5
+                                   :end-seconds 3.5
+                                   :status :completed
+                                   :video-id "video_client"})
+               (json->output-item {:type :reasoning-deadline
+                                   :id "deadline_1"
+                                   :deadline "2026-12-11T12:00:00Z"
+                                   :reason :time-limit})
+               (json->output-item {:type :current-time-reminder
+                                   :id "time_1"
+                                   :current-time "2026-12-11T12:00:00Z"})]
+        mapped (#'responses/beta-response->map (beta-response items))]
+    (is (= {:type :clock-call :id "clock_1" :call-id "call_clock"}
+           (select-keys (first (:output mapped)) [:type :id :call-id])))
+    (is (= {:type :clock-call-output :id "clock_out_1" :call-id "call_clock"
+            :output "2026-12-11T12:00:00Z"}
+           (select-keys (second (:output mapped)) [:type :id :call-id :output])))
+    (is (= {:type :video-read-call :id "video_1" :call-id "call_video"
+            :execution :client :modalities [:video] :start-seconds 1.5
+            :end-seconds 3.5 :status :completed :video-id "video_client"}
+           (select-keys (nth (:output mapped) 2)
+                        [:type :id :call-id :execution :modalities :start-seconds
+                         :end-seconds :status :video-id])))
+    (is (= {:type :reasoning-deadline :id "deadline_1"
+            :deadline "2026-12-11T12:00:00Z" :reason :time-limit}
+           (select-keys (nth (:output mapped) 3) [:type :id :deadline :reason])))
+    (is (= {:type :current-time-reminder :id "time_1"
+            :current-time "2026-12-11T12:00:00Z"}
+           (select-keys (nth (:output mapped) 4) [:type :id :current-time])))))
+
 (deftest translates-beta-create-params
   (let [p (#'responses/->params
            {:model "gpt-beta"
@@ -452,6 +540,19 @@
     (is (= "item_1" (impl/opt-get (.after items))))
     (is (= 5 (impl/opt-get (.limit items))))
     (is (= "desc" (.asString (impl/opt-get (.order items)))))))
+
+(deftest translates-persistent-reasoning-in-beta-operation-builders
+  (let [reasoning {:experimental {:persistent {:deadline :24h}}}
+        compact (#'responses/->compact-params {:model "gpt-beta" :reasoning reasoning})
+        count (#'responses/->input-token-count-params {:model "gpt-beta"
+                                                        :input "count me"
+                                                        :reasoning reasoning})]
+    (is (= "24h"
+           (-> compact .reasoning impl/opt-get .experimental impl/opt-get .persistent impl/opt-get
+               .deadline impl/opt-get .asString)))
+    (is (= "24h"
+           (-> count .reasoning impl/opt-get .experimental impl/opt-get .persistent impl/opt-get
+               .deadline impl/opt-get .asString)))))
 
 (deftest translates-beta-compact-image-options
   (let [compact (#'responses/->compact-params

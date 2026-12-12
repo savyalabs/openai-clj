@@ -25,6 +25,15 @@ currently normalized with explicit types:
 Configuration-update items use `:type :configuration-update` and include their
 `:id`; when reported, reasoning is mapped as `{:reasoning {:effort <keyword>}}`.
 
+Beta Responses accepts persistent reasoning with
+`:reasoning {:experimental {:persistent {:deadline :24h}}}`, `:clock` and
+`:video-read` tools, and user-message content parts for `:input-audio` and
+`:input-video`. Audio parts accept `:audio-url`, `:file-id`, or `:data`; video
+parts accept hosted `:file-id` or client-side `:video-id`, with `:execution`
+set to `:server` or `:client`. Beta response maps expose clock, video-read,
+reasoning-deadline, and current-time reminder items as kebab-case maps with
+keyword enum values.
+
 Incomplete responses include `:incomplete-details`, for example
 `{:reason :max-output-tokens}`.
 

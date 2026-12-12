@@ -108,9 +108,11 @@
                   (.build))
         response (-> (ImagesResponse/builder)
                      (.created 42)
+                     (.model "gpt-image-2.6")
                      (.addData image)
                      (.build))]
     (is (= {:created 42
+            :model "gpt-image-2.6"
             :data [{:b64-json "encoded"
                     :url "https://example.test/image.png"
                     :revised-prompt "a revised prompt"}]}

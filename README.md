@@ -17,27 +17,26 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.0.1"}
+net.clojars.savya/openai-clj {:mvn/version "1.1.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.0.1"]
+[net.clojars.savya/openai-clj "1.1.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.0.1](https://github.com/openai/openai-java/releases/tag/v5.0.1).
+Tracks [`com.openai/openai-java` 5.1.0](https://github.com/openai/openai-java/releases/tag/v5.1.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
 minor version, and fixes bump the patch version. The library version is
 independent of the openai-java version.
 
-This release includes beta Agents history stores, memory stores, memory-store
-notes, and history/memory tools. Image edits accept `:moderation`, and beta
-agent sessions accept `:access-programs {:cyber ...}` on create and update.
+This release adds beta Responses persistent reasoning, clock and video-read
+tools, audio and hosted/client video inputs, and image model IDs in responses.
 
 ### Upgrading to 1.0.0
 
@@ -534,6 +533,12 @@ accept kebab-case request maps. Realtime WebSockets take a transport config map.
                                              {:default :fast
                                               :enabled-tiers [:fast :ultrafast]})
 ```
+
+Beta Responses additionally accepts persistent reasoning,
+`{:reasoning {:experimental {:persistent {:deadline :24h}}}}`, and the
+`:clock` and `:video-read` tools. Its user-message content supports
+`:input-audio` and `:input-video`; video parts use a hosted `:file-id` or a
+client-side `:video-id` together with `:execution :server|:client`.
 
 Webhook endpoint management is available from `openai.webhooks`: `create`,
 `list`, `retrieve`, `update`, `delete`, `rotate-secret`,

@@ -207,8 +207,7 @@
   (when-not tools (impl/missing-key! :tools))
   (let [b (com.openai.models.beta.responses.BetaResponseToolSearchOutputItemParam/builder)]
     (.tools b ^java.util.List
-            (mapv #(impl/sdk-input-object % com.openai.models.beta.responses.BetaResponseToolSearchOutputItemParam$Tool)
-                  tools))
+            (mapv #(impl/sdk-input-object % com.openai.models.beta.responses.BetaTool) tools))
     (when call-id (.callId b ^String call-id))
     (when id (.id b ^String id))
     (when execution
@@ -340,6 +339,10 @@
     :program (impl/sdk-input-object item BetaResponseInputItem)
     :program-output (impl/sdk-input-object item BetaResponseInputItem)
     :reasoning (impl/sdk-input-object item BetaResponseInputItem)
+    :reasoning-deadline (impl/sdk-input-object item BetaResponseInputItem)
+    :current-time-reminder (impl/sdk-input-object item BetaResponseInputItem)
+    :clock-call (impl/sdk-input-object item BetaResponseInputItem)
+    :clock-call-output (impl/sdk-input-object item BetaResponseInputItem)
     :tool-search-call (impl/sdk-input-object item BetaResponseInputItem)
     :tool-search-output (->tool-search-output item)
     :web-search-call (impl/sdk-input-object item BetaResponseInputItem)
@@ -354,6 +357,29 @@
     nil (->message-input-item item)
     (throw (ex-info (str "Unknown beta input type " type)
                     {:openai/error :unknown-input-type :type type}))))
+
+(defn- media-user-message? [{:keys [role content]}]
+  (and role
+       (sequential? content)
+       (some #(#{:input-audio :input-video} (keyword (:type %))) content)))
+
+(defn- media-input-item? [item]
+  (or (media-user-message? item)
+      (#{:video-metadata-call :video-read-call
+         :video-metadata-call-output :video-read-call-output}
+       (keyword (:type item)))))
+
+(defn- ->media-input-item
+  ^com.openai.models.beta.responses.BetaResponseMediaInputItem [item]
+  (if (media-user-message? item)
+    (com.openai.models.beta.responses.BetaResponseMediaInputItem/ofUserMessage
+     (impl/sdk-input-object item com.openai.models.beta.responses.BetaResponseMediaUserMessage))
+    (if (#{:video-metadata-call :video-read-call
+           :video-metadata-call-output :video-read-call-output}
+         (keyword (:type item)))
+      (impl/sdk-input-object item com.openai.models.beta.responses.BetaResponseMediaInputItem)
+      (com.openai.models.beta.responses.BetaResponseMediaInputItem/ofResponseInput
+       (->input-item item)))))
 
 (defn- ->prompt ^com.openai.models.beta.responses.BetaResponsePrompt
   [{:keys [id version variables]}]
@@ -596,6 +622,8 @@
     :mcp (com.openai.models.beta.responses.BetaTool/ofMcp (->mcp-tool tool))
     :code-interpreter (com.openai.models.beta.responses.BetaTool/ofCodeInterpreter
                        (->code-interpreter-tool tool))
+    :clock (com.openai.models.beta.responses.BetaTool/ofClock
+            (.build (com.openai.models.beta.responses.BetaClockTool/builder)))
     :programmatic-tool-calling (com.openai.models.beta.responses.BetaTool/ofProgrammaticToolCalling)
     :image-generation (com.openai.models.beta.responses.BetaTool/ofImageGeneration
                        (->image-generation-tool tool))
@@ -607,6 +635,12 @@
                   (.build (com.openai.models.beta.responses.BetaApplyPatchTool/builder)))
     :custom (com.openai.models.beta.responses.BetaTool/ofCustom (->custom-tool tool))
     :tool-search (com.openai.models.beta.responses.BetaTool/ofToolSearch (->tool-search-tool tool))
+    :video-read
+    (let [b (com.openai.models.beta.responses.BetaResponseVideoReadTool/builder)]
+      (when-let [execution (:execution tool)]
+        (.execution b (com.openai.models.beta.responses.BetaResponseVideoReadTool$Execution/of
+                       (impl/enum-name execution))))
+      (com.openai.models.beta.responses.BetaTool/ofVideoRead (.build b)))
     (throw (ex-info (str "Unknown beta tool type " type)
                     {:openai/error :unknown-tool-type :type type}))))
 
@@ -629,11 +663,26 @@
       (.maxConcurrentSubagents b (long max-concurrent-subagents)))
     (.build b)))
 
-(defn- ->reasoning ^ResponseCreateParams$Reasoning [{:keys [effort mode]}]
+(defn- ->reasoning ^ResponseCreateParams$Reasoning [{:keys [effort mode experimental]}]
   (let [^ResponseCreateParams$Reasoning$Builder b (ResponseCreateParams$Reasoning/builder)]
     (when effort (.effort b (ResponseCreateParams$Reasoning$Effort/of (name effort))))
     (when mode (.mode b (name mode)))
+    (when experimental
+      (let [^com.openai.models.beta.responses.ResponseCreateParams$Reasoning$Experimental value
+            (impl/sdk-input-object
+             experimental
+             com.openai.models.beta.responses.ResponseCreateParams$Reasoning$Experimental)]
+        (.experimental b value)))
     (.build b)))
+
+(defn- ->compact-reasoning
+  ^com.openai.models.beta.responses.ResponseCompactParams$Reasoning [reasoning]
+  (impl/sdk-input-object reasoning com.openai.models.beta.responses.ResponseCompactParams$Reasoning))
+
+(defn- ->input-token-reasoning
+  ^com.openai.models.beta.responses.inputtokens.InputTokenCountParams$Reasoning [reasoning]
+  (impl/sdk-input-object reasoning
+                         com.openai.models.beta.responses.inputtokens.InputTokenCountParams$Reasoning))
 
 (defn- ->prompt-cache-options ^ResponseCreateParams$PromptCacheOptions
   [{:keys [mode ttl comparison-response-id prewarm]}]
@@ -706,7 +755,9 @@
     (.model b ^String model)
     (if (string? input)
       (.input b ^String input)
-      (.inputOfBetaResponse b ^java.util.List (mapv ->input-item input)))
+      (if (some media-input-item? input)
+        (.inputOfMediaInputItemList b ^java.util.List (mapv ->media-input-item input))
+        (.inputOfBetaResponse b ^java.util.List (mapv ->input-item input))))
     (doseq [beta betas]
       (.addBeta b (ResponseCreateParams$Beta/of (impl/enum-name beta))))
     (when instructions (.instructions b ^String instructions))
@@ -776,17 +827,20 @@
     (.build b)))
 
 (defn- ->compact-params ^ResponseCompactParams
-  [{:keys [model previous-response-id input instructions prompt-cache-key safety-identifier service-tier betas image]}]
+  [{:keys [model previous-response-id input instructions prompt-cache-key safety-identifier service-tier betas image reasoning]}]
   (let [^ResponseCompactParams$Builder b (ResponseCompactParams/builder)]
     (when model (.model b ^String model))
     (when previous-response-id (.previousResponseId b ^String previous-response-id))
     (when input
       (if (string? input)
         (.input b ^String input)
-        (.inputOfBetaResponseInputItems b ^java.util.List (mapv ->input-item input))))
+        (if (some media-input-item? input)
+          (.inputOfMediaInputItemList b ^java.util.List (mapv ->media-input-item input))
+          (.inputOfBetaResponseInputItems b ^java.util.List (mapv ->input-item input)))))
     (when instructions (.instructions b ^String instructions))
     (when prompt-cache-key (.promptCacheKey b ^String prompt-cache-key))
     (when safety-identifier (.safetyIdentifier b ^String safety-identifier))
+    (when reasoning (.reasoning b (->compact-reasoning reasoning)))
     (when service-tier (.serviceTier b (ResponseCompactParams$ServiceTier/of (impl/enum-name service-tier))))
     (when image
       (let [ib (com.openai.models.beta.responses.ResponseCompactParams$Image/builder)]
@@ -814,7 +868,7 @@
     (.build b)))
 
 (defn- ->input-token-count-params ^InputTokenCountParams
-  [{:keys [model input instructions previous-response-id parallel-tool-calls truncation betas]}]
+  [{:keys [model input instructions previous-response-id parallel-tool-calls truncation betas reasoning]}]
   (let [^InputTokenCountParams$Builder b (InputTokenCountParams/builder)]
     (when model (.model b ^String model))
     (when input
@@ -824,6 +878,7 @@
     (when instructions (.instructions b ^String instructions))
     (when previous-response-id (.previousResponseId b ^String previous-response-id))
     (when (some? parallel-tool-calls) (.parallelToolCalls b (boolean parallel-tool-calls)))
+    (when reasoning (.reasoning b (->input-token-reasoning reasoning)))
     (when truncation (.truncation b (InputTokenCountParams$Truncation/of (impl/enum-name truncation))))
     (doseq [beta betas]
       (.addBeta b (com.openai.models.beta.responses.inputtokens.InputTokenCountParams$Beta/of
@@ -835,9 +890,13 @@
     (map? value)
     (into {}
           (map (fn [[k v]]
-                 [k (if (and (#{:type :status :role} k) (string? v))
-                      (impl/->keyword v)
-                      (normalize-value v))]))
+                 [k (let [v (normalize-value v)]
+                      (cond
+                        (and (#{:type :status :role :execution :reason} k) (string? v))
+                        (impl/->keyword v)
+                        (and (= :modalities k) (vector? v))
+                        (mapv #(if (keyword? %) % (impl/->keyword %)) v)
+                        :else v))]))
           value)
     (vector? value) (mapv normalize-value value)
     :else value))
@@ -847,11 +906,7 @@
     (if (= :configuration-update (:type item))
       (cond-> {:type :configuration-update
                :id (:id item)}
-        (:reasoning item)
-        (assoc :reasoning
-               (cond-> {}
-                 (get-in item [:reasoning :effort])
-                 (assoc :effort (impl/->keyword (get-in item [:reasoning :effort])))))
+        (:reasoning item) (assoc :reasoning (:reasoning item))
         (:text item) (assoc :text (:text item)))
       item)))
 
