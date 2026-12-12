@@ -210,3 +210,22 @@
         event->map (implementation-var 'openai.beta.agents.sessions.events/event->map)]
     (is (= :agent.session.budget-reached (:type (event->map event))))
     (is (= 42 (get-in (event->map event) [:session :spend-control :consumed])))))
+
+(deftest session-expired-event-converts
+  ;; sdk-input-object deserializes this wire-shaped event JSON map through JsonValue.
+  (let [event (impl/sdk-input-object
+               {:type "agent.session.expired"
+                :event-id "event_expired"
+                :session {:id "sess_123" :created-at 1 :last-active-at 2
+                          :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                          :metadata {} :object "agent_session" :status "expired"
+                          :expires-after {:anchor "last_active_at" :minutes 15}}}
+               AgentSessionEvent)
+        event->map (implementation-var 'openai.beta.agents.sessions.events/event->map)]
+    (is (= {:type :agent.session.expired
+            :event-id "event_expired"
+            :session {:id "sess_123" :status "expired"
+                      :expires-after {:anchor "last_active_at" :minutes 15}}}
+           (select-keys (update (event->map event) :session
+                                #(select-keys % [:id :status :expires-after]))
+                        [:type :event-id :session])))))

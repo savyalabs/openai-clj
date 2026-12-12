@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-12
+
+### Added
+
+- Support beta Agent session expiration policies with `:expires-after` on session create and update requests.
+- Return session expiration policies in beta Agent session maps and support `:agent.session.expired` stream events.
+
+### Changed
+
+- Track openai-java and openai-java-bedrock 5.2.0.
+
 ## [1.1.0] - 2026-12-11
 
 ### Added
