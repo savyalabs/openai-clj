@@ -70,3 +70,13 @@
       (is (= [expected] (stores/list client))))
     (with-redefs [impl/all-pages (fn [_] [session])]
       (is (= "sess_123" (:id (first (sessions/list client "hs_123"))))))))
+
+(deftest history-store-session-output-includes-expires-after
+  (let [session (impl/sdk-input-object
+                 {:id "sess_123" :created-at 1 :last-active-at 2
+                  :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                  :metadata {} :object "agent_session" :status "idle"
+                  :expires-after {:anchor "last_active_at" :minutes 15}}
+                 AgentSession)]
+    (is (= {:anchor :last-active-at :minutes 15}
+           (:expires-after (#'sessions/session->map session))))))

@@ -21,7 +21,11 @@
     (.storeId b ^String store-id)
     (when-let [limit (:limit opts)] (.limit b (long limit)))
     (when-let [page (:page opts)] (.page b ^String page)) (.build b)))
-(defn- session->map [^AgentSession session] (impl/sdk-object->clj session))
+(defn- session->map [^AgentSession session]
+  (let [m (impl/sdk-object->clj session)]
+    (cond-> m
+      (string? (get-in m [:expires-after :anchor]))
+      (update-in [:expires-after :anchor] impl/->keyword))))
 (defn list
   ([^OpenAIClient client store-id] (list client store-id {}))
   ([^OpenAIClient client store-id opts]

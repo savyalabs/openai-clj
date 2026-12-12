@@ -8,6 +8,7 @@
            (com.openai.core.http StreamResponse)
            (com.openai.models.beta.agents AgentSession
                                            AgentSessionDeleted
+                                           AgentSessionExpirationParam
                                            EnvironmentParam)
            (com.openai.models.beta.agents.sessions SessionCreateParams
                                                     SessionCreateParams$AccessPrograms
@@ -85,7 +86,10 @@
      x)))
 
 (defn- sdk-object->map ^clojure.lang.IPersistentMap [x]
-  (normalize-map (impl/sdk-object->clj x)))
+  (let [m (normalize-map (impl/sdk-object->clj x))]
+    (cond-> m
+      (string? (get-in m [:expires-after :anchor]))
+      (update-in [:expires-after :anchor] impl/->keyword))))
 
 (defn- ->environment ^EnvironmentParam [environment]
   (sdk-value environment EnvironmentParam))
@@ -132,6 +136,9 @@
     (when (some? limit) (.limit b (long limit)))
     (.build b)))
 
+(defn- ->expires-after ^AgentSessionExpirationParam [expires-after]
+  (sdk-value expires-after AgentSessionExpirationParam))
+
 (defn- ->create-access-programs ^SessionCreateParams$AccessPrograms [{:keys [cyber]}]
   (let [^SessionCreateParams$AccessPrograms$Builder b
         (SessionCreateParams$AccessPrograms/builder)]
@@ -156,13 +163,14 @@
   (sdk-value m SessionCreateParams$StreamOptions))
 
 (defn- ->session-create-params ^SessionCreateParams
-  [{:keys [environment agent agent-id input metadata review spend-control vault-ids prompt-cache-options stream-options access-programs] :as req}]
+  [{:keys [environment agent agent-id expires-after input metadata review spend-control vault-ids prompt-cache-options stream-options access-programs] :as req}]
   (when-not environment (impl/missing-key! :environment))
   (when-not (or agent-id agent) (impl/missing-key! :agent-id-or-agent))
   (let [b (SessionCreateParams/builder)]
     (.environment b (->environment environment))
     (when agent (.agent b (->agent agent)))
     (when agent-id (.agentId b ^String agent-id))
+    (when expires-after (.expiresAfter b (->expires-after expires-after)))
     (when input (.input b (->input input)))
     (when metadata (.metadata b (->create-metadata metadata)))
     (when review (.review b (SessionCreateParams$Review/of (impl/enum-name review))))
@@ -171,7 +179,7 @@
     (when stream-options (.streamOptions b (->stream-options stream-options)))
     (when access-programs (.accessPrograms b (->create-access-programs access-programs)))
     (when vault-ids (.vaultIds b ^java.util.List (vec vault-ids)))
-    (doseq [[k v] (dissoc req :environment :agent :agent-id :input
+    (doseq [[k v] (dissoc req :environment :agent :agent-id :expires-after :input
                           :metadata :review :spend-control :vault-ids :prompt-cache-options :stream-options
                           :access-programs)]
       (.putAdditionalBodyProperty b (wire-name k) (json-value v)))
@@ -184,17 +192,18 @@
       (.build)))
 
 (defn- ->session-update-params ^SessionUpdateParams
-  [session-id {:keys [metadata review spend-control prompt-cache-options vault-ids access-programs] :as req}]
+  [session-id {:keys [expires-after metadata review spend-control prompt-cache-options vault-ids access-programs] :as req}]
   (when-not session-id (impl/missing-key! :session-id))
   (let [b (SessionUpdateParams/builder)]
     (.sessionId b ^String session-id)
+    (when expires-after (.expiresAfter b (->expires-after expires-after)))
     (when metadata (.metadata b (->update-metadata metadata)))
     (when review (.review b (SessionUpdateParams$Review/of (impl/enum-name review))))
     (when spend-control (.spendControl b (->update-spend-control spend-control)))
     (when prompt-cache-options (.promptCacheOptions b (->update-prompt-cache-options prompt-cache-options)))
     (when vault-ids (.vaultIds b ^java.util.List (vec vault-ids)))
     (when access-programs (.accessPrograms b (->update-access-programs access-programs)))
-    (doseq [[k v] (dissoc req :metadata :review :spend-control :prompt-cache-options :vault-ids :access-programs)]
+    (doseq [[k v] (dissoc req :expires-after :metadata :review :spend-control :prompt-cache-options :vault-ids :access-programs)]
       (.putAdditionalBodyProperty b (wire-name k) (json-value v)))
     (.build b)))
 
@@ -221,7 +230,10 @@
     (.sessions agents)))
 
 (defn session-create
-  "Create an Agent session and return a normalized Clojure map."
+  "Create an Agent session and return a normalized Clojure map.
+
+  `req` may include `:expires-after {:minutes n :anchor :last-active-at}`;
+  the anchor may also be the raw string `\"last_active_at\"`."
   ^clojure.lang.IPersistentMap [^OpenAIClient client req]
   (impl/with-api-errors
     (let [^SessionService service (sessions-service client)
@@ -247,7 +259,10 @@
       (sdk-object->map response))))
 
 (defn session-update
-  "Update an Agent session and return a normalized Clojure map."
+  "Update an Agent session and return a normalized Clojure map.
+
+  `req` may include `:expires-after {:minutes n :anchor :last-active-at}`;
+  the anchor may also be the raw string `\"last_active_at\"`."
   ^clojure.lang.IPersistentMap [^OpenAIClient client session-id req]
   (impl/with-api-errors
     (let [^SessionService service (sessions-service client)

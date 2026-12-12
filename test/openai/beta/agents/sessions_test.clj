@@ -46,6 +46,39 @@
     (is (nil? (get (._additionalBodyProperties create-params) "spend_control")))
     (is (nil? (get (._additionalBodyProperties update-params) "spend_control")))))
 
+(deftest session-expires-after-uses-typed-sdk-properties
+  (let [^SessionCreateParams create-params
+        (#'sessions/->session-create-params
+         {:environment {:type :openai-hosted :environment-id "env_123"}
+          :agent-id "agent_123"
+          :expires-after {:minutes 15 :anchor :last-active-at}})
+        ^SessionUpdateParams update-params
+        (#'sessions/->session-update-params
+         "sess_123" {:expires-after {:minutes 30 :anchor "last_active_at"}})]
+    (is (.isPresent (.expiresAfter create-params)))
+    (is (.isPresent (.expiresAfter update-params)))
+    (when (.isPresent (.expiresAfter create-params))
+      (is (= 15 (-> create-params .expiresAfter .get .minutesOrThrow)))
+      (is (= "last_active_at"
+             (-> create-params .expiresAfter .get .anchorOrThrow .asString impl/opt-get))))
+    (when (.isPresent (.expiresAfter update-params))
+      (is (= 30 (-> update-params .expiresAfter .get .minutesOrThrow)))
+      (is (= "last_active_at"
+             (-> update-params .expiresAfter .get .anchorOrThrow .asString impl/opt-get))))
+    (is (nil? (get (._additionalBodyProperties create-params) "expires_after")))
+    (is (nil? (get (._additionalBodyProperties update-params) "expires_after")))))
+
+(deftest session-output-includes-expires-after
+  ;; sdk-input-object deserializes this wire-shaped JSON map through JsonValue.
+  (let [session (impl/sdk-input-object
+                 {:id "sess_123" :created-at 1 :last-active-at 2
+                  :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                  :metadata {} :object "agent_session" :status "idle"
+                  :expires-after {:anchor "last_active_at" :minutes 15}}
+                 com.openai.models.beta.agents.AgentSession)]
+    (is (= {:anchor :last-active-at :minutes 15}
+           (:expires-after (#'sessions/sdk-object->map session))))))
+
 (deftest session-output-includes-spend-control
   (let [session (impl/sdk-input-object
                  {:id "sess_123" :created-at 1 :last-active-at 2

@@ -17,26 +17,25 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.1.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.2.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.1.0"]
+[net.clojars.savya/openai-clj "1.2.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.1.0](https://github.com/openai/openai-java/releases/tag/v5.1.0).
+Tracks [`com.openai/openai-java` 5.2.0](https://github.com/openai/openai-java/releases/tag/v5.2.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
 minor version, and fixes bump the patch version. The library version is
 independent of the openai-java version.
 
-This release adds beta Responses persistent reasoning, clock and video-read
-tools, audio and hosted/client video inputs, and image model IDs in responses.
+This release adds expiration policies for beta Agent sessions.
 
 ### Upgrading to 1.0.0
 
@@ -332,9 +331,14 @@ turns against an agent, subagents spawned within a session, sandboxed
 
 ;; Sessions: create (optionally streaming), retrieve, update, delete, list
 (sessions/session-create client {:agent-id "agent_..."
+                                 :expires-after {:minutes 15 :anchor :last-active-at}
                                  :prompt-cache-options {:ttl :30m}
                                  :stream-options {:include-obfuscation true}})
 (sessions/session-create-streaming client {:agent-id "agent_..."})
+;; Session updates accept the same expiration policy. The anchor may also be
+;; the raw string "last_active_at".
+(sessions/session-update client "sess_..."
+                         {:expires-after {:minutes 15 :anchor :last-active-at}})
 
 ;; Turns and items within a session
 (turns/list-turns client "sess_..." {:order :desc})
