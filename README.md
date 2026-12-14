@@ -17,18 +17,18 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.2.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.3.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.2.0"]
+[net.clojars.savya/openai-clj "1.3.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.2.0](https://github.com/openai/openai-java/releases/tag/v5.2.0).
+Tracks [`com.openai/openai-java` 5.3.0](https://github.com/openai/openai-java/releases/tag/v5.3.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
@@ -141,6 +141,25 @@ The constructor also accepts `:admin-api-key`, `:headers`, `:proxy` (a
 `java.net.Proxy` or `{:host "..." :port 8080}`), `:executor`,
 `:stream-handler-executor`, `:log-level` (`:off`, `:info`, `:error`, or
 `:debug`), and a typed SDK `:workload-identity`.
+
+Use `:on-retry` and `:on-call-finished` with one-argument Clojure functions to
+observe client retry waits and final outcomes. Retry maps include `:call-id`,
+`:attempt`, `:max-attempts`, `:reason`, `:status-code`, `:request-id`,
+`:planned-delay-ms`, `:server-delay-ms`, `:delay-source`, and `:next-attempt`.
+Finished-call maps include `:call-id`, `:outcome`, `:stop-reason`,
+`:attempts-sent`, `:total-wait-ms`, `:elapsed-ms`, `:retries-sent`,
+`:status-code`, and `:request-id`; optional SDK values are omitted. Enum values
+are kebab-case keywords. Callback exceptions are swallowed and do not affect
+the request. The optional Bedrock transport does not expose these SDK hooks.
+
+```clojure
+(def observed-client
+  (openai/client {:api-key "sk_..."
+                  :on-retry #(println "retry" (:attempt %) "in"
+                                      (:planned-delay-ms %) "ms")
+                  :on-call-finished #(println "finished" (:outcome %)
+                                              "after" (:retries-sent %) "retries")}))
+```
 
 (openai/create-response
  client
