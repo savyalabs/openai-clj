@@ -9,7 +9,14 @@
            (com.openai.client OpenAIClient)
            (com.openai.helpers ChatCompletionToolRunner$Builder)
            (com.sun.net.httpserver HttpExchange)
-           (com.openai.core JsonValue LogLevel)
+           (com.openai.core CallFinishedEvent
+                            CallFinishedEvent$Outcome
+                            CallFinishedEvent$StopReason
+                            JsonValue
+                            LogLevel
+                            RetryEvent
+                            RetryEvent$DelaySource
+                            RetryEvent$Reason)
            (com.openai.models.chat.completions ChatCompletion
                                                ChatCompletion$Choice
                                                ChatCompletion$Choice$FinishReason
@@ -113,6 +120,7 @@
            (com.openai.models.responses.inputitems InputItemListParams
                                                    InputItemListParams$Order)
            (java.net InetSocketAddress Proxy Proxy$Type)
+           (java.time Duration)
            (java.util.concurrent ExecutorService Executors)))
 
 (defn- params ^ResponseCreateParams [m]
@@ -300,6 +308,8 @@
            [{:headers {"X-Test" 1}} "headers"]
            [{:proxy {:host "proxy.example" :port 0}} "proxy"]
            [{:log-level :verbose} "log-level"]
+           [{:on-retry :not-a-function} "on-retry"]
+           [{:on-call-finished :not-a-function} "on-call-finished"]
            [{:workload-identity {}} "workload-identity"]
            [{:executor :not-an-executor} "executor"]
            [{:stream-handler-executor :not-an-executor} "stream-handler-executor"]]]
@@ -314,6 +324,115 @@
         c (openai/client {:api-key "sk-test" :proxy proxy})]
     (is (instance? OpenAIClient c))
     (.close ^OpenAIClient c)))
+
+(deftest retry-hook-events-convert-to-kebab-case-maps
+  (let [retry-event (RetryEvent. "call_1" 1 3 RetryEvent$Reason/HTTP (Integer/valueOf 503) "req_1"
+                                 (Duration/ofMillis 1) (Duration/ofMillis 2)
+                                 RetryEvent$DelaySource/RETRY_AFTER_MS)
+        finished-event (CallFinishedEvent. "call_1" CallFinishedEvent$Outcome/ERROR
+                                           CallFinishedEvent$StopReason/MAX_RETRIES (int 3)
+                                           (Duration/ofMillis 2) (Duration/ofMillis 7)
+                                           (Integer/valueOf 503) "req_1")]
+    (is (= {:call-id "call_1"
+            :attempt 1
+            :max-attempts 3
+            :reason :http
+            :status-code 503
+            :request-id "req_1"
+            :planned-delay-ms 2
+            :server-delay-ms 1
+            :delay-source :retry-after-ms
+            :next-attempt 2}
+           (#'openai/retry-event->map retry-event)))
+    (is (= {:call-id "call_1"
+            :outcome :error
+            :stop-reason :max-retries
+            :attempts-sent 3
+            :total-wait-ms 2
+            :elapsed-ms 7
+            :retries-sent 2
+            :status-code 503
+            :request-id "req_1"}
+           (#'openai/call-finished-event->map finished-event)))))
+
+(defn- successful-chat-response []
+  "{\"id\":\"chat_1\",\"object\":\"chat.completion\",\"created\":1,\"model\":\"gpt-test\",\"choices\":[],\"usage\":{\"prompt_tokens\":1,\"completion_tokens\":1,\"total_tokens\":2}}")
+
+(defn- retrying-chat-client [attempts retries finished retries-before-success max-retries]
+  (let [fixture (wire/start-http-fixture!
+                 (fn [^HttpExchange exchange]
+                   (wire/read-bytes exchange)
+                   (let [attempt (swap! attempts inc)]
+                     (if (<= attempt retries-before-success)
+                       (do
+                         (.set (.getResponseHeaders exchange) "retry-after-ms" "1")
+                         (wire/respond! exchange 503 "application/json"
+                                        "{\"error\":{\"message\":\"retry me\",\"type\":\"server_error\"}}"))
+                       (wire/respond! exchange 200 "application/json" (successful-chat-response))))))]
+    {:fixture fixture
+     :client (openai/client {:api-key "test-key"
+                             :base-url (:base-url fixture)
+                             :max-retries max-retries
+                             :on-retry #(swap! retries conj %)
+                             :on-call-finished #(swap! finished conj %)})}))
+
+(deftest client-retry-hooks-report-successful-retries
+  (let [attempts (atom 0)
+        retries (atom [])
+        finished (atom [])
+        {:keys [fixture client]} (retrying-chat-client attempts retries finished 2 2)]
+    (try
+      (openai/create-chat-completion
+       client {:model "gpt-test" :messages [{:role :user :content "hello"}]})
+      (is (= 3 @attempts))
+      (is (= 2 (count @retries)))
+      (is (= [1 2] (mapv :attempt @retries)))
+      (is (every? #(= :http (:reason %)) @retries))
+      (is (every? #(= 503 (:status-code %)) @retries))
+      (is (every? #(not (neg? (:planned-delay-ms %))) @retries))
+      (is (every? #(= :retry-after-ms (:delay-source %)) @retries))
+      (is (every? #(= 1 (:server-delay-ms %)) @retries))
+      (is (= 1 (count @finished)))
+      (is (= :success (:outcome (first @finished))))
+      (is (= 2 (:retries-sent (first @finished))))
+      (finally
+        (.close ^OpenAIClient client)
+        (wire/stop-http-fixture! fixture)))))
+
+(deftest client-retry-hooks-report-exhausted-retries
+  (let [attempts (atom 0)
+        retries (atom [])
+        finished (atom [])
+        {:keys [fixture client]} (retrying-chat-client attempts retries finished 2 1)]
+    (try
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (openai/create-chat-completion
+                    client {:model "gpt-test" :messages [{:role :user :content "hello"}]})))
+      (is (= 2 @attempts))
+      (is (= 1 (count @retries)))
+      (is (= 1 (count @finished)))
+      (is (= :error (:outcome (first @finished))))
+      (is (= :max-retries (:stop-reason (first @finished))))
+      (is (= 1 (:retries-sent (first @finished))))
+      (finally
+        (.close ^OpenAIClient client)
+        (wire/stop-http-fixture! fixture)))))
+
+(deftest client-retry-hook-callback-errors-do-not-break-requests
+  (let [fixture (wire/start-http-fixture!
+                 (fn [^HttpExchange exchange]
+                   (wire/read-bytes exchange)
+                   (wire/respond! exchange 200 "application/json" (successful-chat-response))))
+        client (openai/client {:api-key "test-key"
+                               :base-url (:base-url fixture)
+                               :on-call-finished #(throw (ex-info "callback failure" {}))})]
+    (try
+      (is (= "chat_1"
+             (:id (openai/create-chat-completion
+                   client {:model "gpt-test" :messages [{:role :user :content "hello"}]}))))
+      (finally
+        (.close ^OpenAIClient client)
+        (wire/stop-http-fixture! fixture)))))
 
 (deftest translates-input-item-list-options
   (let [p (input-item-list-params

@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-14
+
+### Added
+
+- Add standard-client `:on-retry` and `:on-call-finished` callbacks for retry waits and final call outcomes.
+
+### Changed
+
+- Track openai-java and openai-java-bedrock 5.3.0.
+
 ## [1.2.0] - 2026-12-12
 
 ### Added

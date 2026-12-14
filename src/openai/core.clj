@@ -7,7 +7,7 @@
   (:import (com.openai.client OpenAIClient)
            (com.openai.client.okhttp OpenAIOkHttpClient
                                       OpenAIOkHttpClient$Builder)
-           (com.openai.core JsonValue MultipartField LogLevel)
+           (com.openai.core CallFinishedEvent JsonValue LogLevel MultipartField RetryEvent)
            (com.openai.core.http StreamResponse HttpMethod HttpResponse)
            (com.openai.helpers ChatCompletionToolRunner ChatCompletionToolRunner$Builder
                                ChatCompletionToolRunner$Binding ChatCompletionToolRunner$RunException
@@ -16,6 +16,7 @@
            (java.net InetSocketAddress Proxy Proxy$Type)
            (java.time Duration)
            (java.util.concurrent Executor ExecutorService)
+           (java.util.function Consumer)
            (com.openai.models ComparisonFilter
                               ComparisonFilter$Builder
                               ComparisonFilter$Type
@@ -361,18 +362,67 @@
     (catch IllegalArgumentException _
       (invalid-client-option! :log-level "must be one of :off, :info, :error, or :debug"))))
 
+(defn- ->callback [option callback]
+  (when-not (fn? callback)
+    (invalid-client-option! option "must be a Clojure function"))
+  callback)
+
+(defn- duration-ms [^Duration duration]
+  (long (.toMillis duration)))
+
+(defn- retry-event->map [^RetryEvent event]
+  (cond-> {:call-id (.callId event)
+           :attempt (.attempt event)
+           :max-attempts (.maxAttempts event)
+           :reason (impl/->keyword (.name (.reason event)))
+           :planned-delay-ms (duration-ms (.plannedDelay event))
+           :delay-source (impl/->keyword (.name (.delaySource event)))
+           :next-attempt (.nextAttempt event)}
+    (.isPresent (.statusCode event)) (assoc :status-code (.get (.statusCode event)))
+    (.isPresent (.requestId event)) (assoc :request-id (.get (.requestId event)))
+    (.isPresent (.serverDelay event)) (assoc :server-delay-ms
+                                             (duration-ms (.get (.serverDelay event))))))
+
+(defn- call-finished-event->map [^CallFinishedEvent event]
+  (cond-> {:call-id (.callId event)
+           :outcome (impl/->keyword (.name (.outcome event)))
+           :stop-reason (impl/->keyword (.name (.stopReason event)))
+           :attempts-sent (.attemptsSent event)
+           :total-wait-ms (duration-ms (.totalWait event))
+           :elapsed-ms (duration-ms (.elapsed event))
+           :retries-sent (.retriesSent event)}
+    (.isPresent (.statusCode event)) (assoc :status-code (.get (.statusCode event)))
+    (.isPresent (.requestId event)) (assoc :request-id (.get (.requestId event)))))
+
+(defn- ->retry-consumer ^Consumer [callback]
+  (reify Consumer
+    (accept [_ event]
+      (try
+        (callback (retry-event->map ^RetryEvent event))
+        (catch Throwable _)))))
+
+(defn- ->call-finished-consumer ^Consumer [callback]
+  (reify Consumer
+    (accept [_ event]
+      (try
+        (callback (call-finished-event->map ^CallFinishedEvent event))
+        (catch Throwable _)))))
+
 (defn client
   "An OpenAI client. With no args, it reads credentials from the environment
   (`OPENAI_API_KEY`). Use explicit config keys to set client options:
   `:api-key`, `:organization`, `:project`, `:base-url`, `:timeout-ms`,
   `:max-retries`, `:admin-api-key`, `:headers`, `:proxy`, `:executor`,
-  `:stream-handler-executor`, `:log-level`, `:workload-identity`, and
-  `:azure-service-version` (an Azure OpenAI api-version string, used together
-  with an Azure `:base-url`)."
+  `:stream-handler-executor`, `:log-level`, `:workload-identity`, `:on-retry`,
+  `:on-call-finished`, and `:azure-service-version` (an Azure OpenAI
+  api-version string, used together with an Azure `:base-url`). Callback
+  functions receive kebab-case event maps; callback exceptions are swallowed so
+  they do not affect the request."
   (^OpenAIClient [] (OpenAIOkHttpClient/fromEnv))
   (^OpenAIClient [{:keys [api-key organization project base-url timeout-ms max-retries webhook-secret
                           azure-service-version admin-api-key headers proxy executor
-                          stream-handler-executor log-level workload-identity]}]
+                          stream-handler-executor log-level workload-identity on-retry
+                          on-call-finished]}]
    (let [^OpenAIOkHttpClient$Builder b (OpenAIOkHttpClient/builder)]
      (when api-key (.apiKey b ^String api-key))
      (when admin-api-key
@@ -384,6 +434,10 @@
      (when base-url (.baseUrl b ^String base-url))
      (when timeout-ms (.timeout b (Duration/ofMillis (long timeout-ms))))
      (when max-retries (.maxRetries b (int max-retries)))
+     (when on-retry (.onRetry b (->retry-consumer (->callback :on-retry on-retry))))
+     (when on-call-finished
+       (.onCallFinished b (->call-finished-consumer
+                           (->callback :on-call-finished on-call-finished))))
      (when webhook-secret (.webhookSecret b ^String webhook-secret))
      (when headers (.headers b ^java.util.Map (->headers headers)))
      (when proxy (.proxy b ^Proxy (->proxy proxy)))
