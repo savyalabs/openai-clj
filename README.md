@@ -17,18 +17,18 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.3.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.4.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.3.0"]
+[net.clojars.savya/openai-clj "1.4.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.3.0](https://github.com/openai/openai-java/releases/tag/v5.3.0).
+Tracks [`com.openai/openai-java` 5.4.0](https://github.com/openai/openai-java/releases/tag/v5.4.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
@@ -549,6 +549,10 @@ accept kebab-case request maps. Realtime WebSockets take a transport config map.
                                           :issuer "https://issuer.example"
                                           :name "production" :type :oidc})
 (admin/federation-rule-list admin-client "wip_...")
+(admin/get-organization-text-watermarking admin-client)
+(admin/update-project-text-watermarking admin-client "proj_..."
+                                        {:enabled-model-ids ["gpt-5"]
+                                         :source :project-override})
 (admin-projects/service-account-list admin-client "proj_...")
 (admin-projects/api-key-update admin-client "proj_..." "key_..."
                                {:expires-in-seconds 3600})

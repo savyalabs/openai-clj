@@ -6,6 +6,7 @@
   (:import (com.openai.core JsonValue)
            (com.openai.client OpenAIClient)
            (com.openai.models.admin.organization OrganizationProfile)
+           (com.openai.models.admin.organization.textwatermarking OrganizationTextWatermarking TextWatermarkingUpdateParams)
            (com.openai.models.admin.organization.apikeysettings OrganizationApiKeySettings)
            (com.openai.models.admin.organization.servicetiersettings OrganizationServiceTierSettings)
            (com.openai.models.admin.organization.adminapikeys AdminApiKeyCreateParams)
@@ -16,6 +17,7 @@
            (com.openai.models.admin.organization.groups.users UserCreateParams)
            (com.openai.models.admin.organization.invites Invite Invite$Builder Invite$Role Invite$Status)
            (com.openai.models.admin.organization.projects Project ProjectApiKeySpendLimit ProjectApiKeySpendLimit$Enforcement ProjectApiKeySpendLimit$Enforcement$Status ProjectCreateParams)
+           (com.openai.models.admin.organization.projects.textwatermarking ProjectTextWatermarking)
            (com.openai.models.admin.organization.projects.apikeys ApiKeyListParams ApiKeyListParams$OwnerProjectAccess ApiKeyUpdateParams ApiKeyUpdateParams$SpendLimit ProjectApiKey ProjectApiKey$Owner ProjectApiKey$OwnerProjectAccess)
            (com.openai.models.admin.organization.projects.servicetiersettings ProjectOptionalServiceTier ProjectServiceTierSettings ProjectServiceTierSettings$Default ServiceTierSettingRetrieveParams ServiceTierSettingUpdateParams ServiceTierSettingUpdateParams$Default ServiceTierSettingUpdateParams$EnabledTiers)
            (com.openai.models.admin.organization.projects.ratelimits ProjectRateLimit RateLimitUpdateRateLimitParams)
@@ -42,7 +44,7 @@
                                                       UsageCostsResponse$Data$Result$OrganizationCostsResult$ApiSource)
            (com.openai.services.blocking AdminService)
            (com.openai.services.blocking.admin OrganizationService)
-           (com.openai.services.blocking.admin.organization ApiKeySettingService ServiceTierSettingService)))
+           (com.openai.services.blocking.admin.organization ApiKeySettingService ProjectService ServiceTierSettingService TextWatermarkingService)))
 (set! *warn-on-reflection* true)
 
 (defn- client-for-organization [organization]
@@ -51,6 +53,60 @@
 
 (defn- opt [value]
   (impl/opt-get value))
+
+(deftest text-watermarking-builds-all-update-params
+  (let [^TextWatermarkingUpdateParams organization
+        (#'admin/->organization-text-watermarking-update-params
+         {:enabled-model-ids ["gpt-5" "gpt-5-mini"]})
+        project (#'admin/->project-text-watermarking-update-params
+                 "proj_123" {:enabled-model-ids ["gpt-5"] :source :project-override})
+        retrieve (#'admin/->project-text-watermarking-retrieve-params "proj_123")]
+    (is (= ["gpt-5" "gpt-5-mini"] (impl/opt-get (.enabledModelIds organization))))
+    (is (= "proj_123" (impl/opt-get (.projectId project))))
+    (is (= ["gpt-5"] (impl/opt-get (.enabledModelIds project))))
+    (is (= "project_override" (str (impl/opt-get (.source project)))))
+    (is (= "proj_123" (impl/opt-get (.projectId retrieve))))))
+
+(deftest text-watermarking-public-functions-reach-sdk-services
+  (let [organization-result (impl/sdk-input-object
+                             {:object "organization.text_watermarking"
+                              :enabled-model-ids ["gpt-5"]}
+                             OrganizationTextWatermarking)
+        project-result (impl/sdk-input-object
+                        {:object "project.text_watermarking" :enabled-model-ids ["gpt-5-mini"]
+                         :source "project_override"}
+                        ProjectTextWatermarking)
+        organization-update (atom nil)
+        project-retrieve (atom nil)
+        project-update (atom nil)
+        organization-watermarking (proxy [TextWatermarkingService] []
+                                  (retrieve [] organization-result)
+                                  (update [params] (reset! organization-update params) organization-result))
+        project-watermarking (proxy [com.openai.services.blocking.admin.organization.projects.TextWatermarkingService] []
+                             (retrieve [params] (reset! project-retrieve params) project-result)
+                             (update [params] (reset! project-update params) project-result))
+        projects (proxy [ProjectService] []
+                   (textWatermarking [] project-watermarking))
+        organization (proxy [OrganizationService] []
+                       (textWatermarking [] organization-watermarking)
+                       (projects [] projects))
+        client (client-for-organization organization)]
+    (is (= {:object "organization.text_watermarking" :enabled-model-ids ["gpt-5"]}
+           (admin/get-organization-text-watermarking client)))
+    (is (= {:object "organization.text_watermarking" :enabled-model-ids ["gpt-5"]}
+           (admin/update-organization-text-watermarking client {:enabled-model-ids ["gpt-5"]})))
+    (is (= ["gpt-5"] (impl/opt-get (.enabledModelIds @organization-update))))
+    (is (= {:object "project.text_watermarking" :enabled-model-ids ["gpt-5-mini"]
+            :source :project-override}
+           (admin/get-project-text-watermarking client "proj_123")))
+    (is (= "proj_123" (impl/opt-get (.projectId @project-retrieve))))
+    (is (= {:object "project.text_watermarking" :enabled-model-ids ["gpt-5-mini"]
+            :source :project-override}
+           (admin/update-project-text-watermarking
+            client "proj_123" {:enabled-model-ids ["gpt-5-mini"] :source :project-override})))
+    (is (= "proj_123" (impl/opt-get (.projectId @project-update))))
+    (is (= ["gpt-5-mini"] (impl/opt-get (.enabledModelIds @project-update))))
+    (is (= "project_override" (str (impl/opt-get (.source @project-update)))))))
 
 (deftest organization-settings-build-new-sdk-params
   (let [p (#'admin/->organization-update-params {:description "Research" :title "Lab"})

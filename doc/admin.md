@@ -28,6 +28,12 @@ Create requests use a tagged provider map, such as `{:type :aws :name "..."
 :external-id "..." :kms-arn "..." :role-arn "..."}`. Azure and GCP variants
 use their SDK provider fields with kebab-case keys.
 
+Text watermarking uses `get-organization-text-watermarking` and
+`update-organization-text-watermarking` for the organization default, and
+`get-project-text-watermarking` and `update-project-text-watermarking` for a
+project. Update maps accept `:enabled-model-ids`; project updates also accept
+`:source` as `:organization-default` or `:project-override`.
+
 `usage-costs` requires `:start-time` and accepts `:end-time`, `:bucket-width`,
 `:group-by`, `:limit`, `:page`, `:api-key-ids`, `:line-items`, and
 `:project-ids`.
@@ -36,5 +42,8 @@ use their SDK provider fields with kebab-case keys.
 (admin/project-create client {:name "research"})
 (admin/group-role-create client "group_..." {:role-id "role_..."})
 (admin/group-user-retrieve client "group_..." "user_...")
+(admin/update-project-text-watermarking client "proj_..."
+                                        {:enabled-model-ids ["gpt-5"]
+                                         :source :project-override})
 (admin-projects/user-list client "proj_..." {:limit 20})
 ```

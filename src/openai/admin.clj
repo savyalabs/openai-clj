@@ -4,6 +4,7 @@
   (:import (com.openai.client OpenAIClient)
            (com.openai.core JsonValue)
            (com.openai.models.admin.organization OrganizationProfile OrganizationUpdateParams OrganizationUpdateParams$Body OrganizationUpdateParams$Body$DescriptionUpdate OrganizationUpdateParams$Body$TitleUpdate)
+           (com.openai.models.admin.organization.textwatermarking OrganizationTextWatermarking TextWatermarkingUpdateParams TextWatermarkingUpdateParams$Builder)
            (com.openai.models.admin.organization.adminapikeys AdminApiKey AdminApiKey$Owner AdminApiKeyCreateParams AdminApiKeyCreateResponse AdminApiKeyDeleteResponse AdminApiKeyListPage AdminApiKeyListParams AdminApiKeyListParams$Order)
            (com.openai.models.admin.organization.apikeysettings ApiKeySettingUpdateParams ApiKeySettingUpdateParams$Builder ApiKeySettingUpdateParams$Creation OrganizationApiKeySettings)
            (com.openai.models.admin.organization.auditlogs AuditLogListPage AuditLogListParams AuditLogListParams$EffectiveAt AuditLogListParams$EventType AuditLogListResponse)
@@ -24,7 +25,7 @@
            (com.openai.models.admin.organization.workloadidentityproviders WorkloadIdentityProvider WorkloadIdentityProviderCreateParams WorkloadIdentityProviderCreateParams$Body WorkloadIdentityProviderDeleteParams WorkloadIdentityProviderListPage WorkloadIdentityProviderListParams WorkloadIdentityProviderListParams$Order WorkloadIdentityProviderRetrieveParams WorkloadIdentityProviderUpdateParams WorkloadIdentityProviderUpdateParams$Body)
            (com.openai.models.admin.organization.workloadidentityproviders.federationrules FederationRule FederationRuleCreateParams FederationRuleCreateParams$Body FederationRuleDeleteParams FederationRuleListPage FederationRuleListParams FederationRuleListParams$Order FederationRuleRetrieveParams FederationRuleUpdateParams FederationRuleUpdateParams$Body)
            (com.openai.services.blocking.admin OrganizationService)
-           (com.openai.services.blocking.admin.organization AdminApiKeyService ApiKeySettingService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService ServiceTierSettingService SpendAlertService SpendLimitService UsageService UserService WorkloadIdentityProviderService)
+           (com.openai.services.blocking.admin.organization AdminApiKeyService ApiKeySettingService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService ServiceTierSettingService SpendAlertService SpendLimitService TextWatermarkingService UsageService UserService WorkloadIdentityProviderService)
            (com.openai.services.blocking.admin.organization.health AlertRuleService AlertService)
            (com.openai.services.blocking.admin.organization.workloadidentityproviders FederationRuleService)))
 (set! *warn-on-reflection* true)
@@ -86,6 +87,33 @@
   (impl/with-api-errors
     (api-key-settings->map (.update ^ApiKeySettingService (.apiKeySettings (organization client))
                                    (->api-key-settings-update-params opts)))))
+
+(defn- organization-text-watermarking->map [^OrganizationTextWatermarking watermarking]
+  (cond-> {}
+    (.isPresent (.object_ watermarking)) (assoc :object (impl/json-value->clj (._object_ watermarking)))
+    (.isPresent (.enabledModelIds watermarking))
+    (assoc :enabled-model-ids (vec (impl/opt-get (.enabledModelIds watermarking))))))
+
+(defn- ->organization-text-watermarking-update-params ^TextWatermarkingUpdateParams
+  [{:keys [enabled-model-ids]}]
+  (let [^TextWatermarkingUpdateParams$Builder b (TextWatermarkingUpdateParams/builder)]
+    (when (some? enabled-model-ids) (.enabledModelIds b ^java.util.List enabled-model-ids))
+    (.build b)))
+
+(defn get-organization-text-watermarking
+  "Retrieve the organization's text-watermarking configuration."
+  [^OpenAIClient client]
+  (impl/with-api-errors
+    (organization-text-watermarking->map
+     (.retrieve ^TextWatermarkingService (.textWatermarking (organization client))))))
+
+(defn update-organization-text-watermarking
+  "Update the organization's text-watermarking configuration with `:enabled-model-ids`."
+  [^OpenAIClient client opts]
+  (impl/with-api-errors
+    (organization-text-watermarking->map
+     (.update ^TextWatermarkingService (.textWatermarking (organization client))
+              (->organization-text-watermarking-update-params opts)))))
 
 (defn- service-tier-settings->map [^OrganizationServiceTierSettings settings]
   {:enabled-tiers (let [tiers (.enabledTiersOrThrow settings)]
@@ -659,6 +687,56 @@
    (impl/with-api-errors (let [^ProjectService s (.projects (organization client)) ^ProjectListPage p (.list s (->project-list-params opts))] (mapv project->map (impl/all-pages p))))))
 (defn project-archive [^OpenAIClient client ^String project-id]
   (impl/with-api-errors (let [^ProjectService s (.projects (organization client))] (project->map (.archive s project-id)))))
+
+(defn- project-text-watermarking->map
+  [^com.openai.models.admin.organization.projects.textwatermarking.ProjectTextWatermarking watermarking]
+  (cond-> {}
+    (.isPresent (.object_ watermarking)) (assoc :object (impl/json-value->clj (._object_ watermarking)))
+    (.isPresent (.enabledModelIds watermarking))
+    (assoc :enabled-model-ids (vec (impl/opt-get (.enabledModelIds watermarking))))
+    (.isPresent (.source watermarking))
+    (assoc :source (impl/->keyword (impl/opt-get (.source watermarking))))))
+
+(defn- ->project-text-watermarking-retrieve-params
+  ^com.openai.models.admin.organization.projects.textwatermarking.TextWatermarkingRetrieveParams
+  [project-id]
+  (when-not project-id (impl/missing-key! :project-id))
+  (-> (com.openai.models.admin.organization.projects.textwatermarking.TextWatermarkingRetrieveParams/builder)
+      (.projectId ^String project-id)
+      (.build)))
+
+(defn- ->project-text-watermarking-update-params
+  ^com.openai.models.admin.organization.projects.textwatermarking.TextWatermarkingUpdateParams
+  [project-id {:keys [enabled-model-ids source]}]
+  (when-not project-id (impl/missing-key! :project-id))
+  (let [^com.openai.models.admin.organization.projects.textwatermarking.TextWatermarkingUpdateParams$Builder b
+        (com.openai.models.admin.organization.projects.textwatermarking.TextWatermarkingUpdateParams/builder)]
+    (.projectId b ^String project-id)
+    (when (some? enabled-model-ids) (.enabledModelIds b ^java.util.List enabled-model-ids))
+    (when source
+      (.source b (com.openai.models.admin.organization.projects.textwatermarking.TextWatermarkingUpdateParams$Source/of
+                  (impl/enum-name source))))
+    (.build b)))
+
+(defn get-project-text-watermarking
+  "Retrieve a project's text-watermarking configuration."
+  [^OpenAIClient client project-id]
+  (impl/with-api-errors
+    (let [^ProjectService projects (.projects (organization client))
+          ^com.openai.services.blocking.admin.organization.projects.TextWatermarkingService service
+          (.textWatermarking projects)]
+      (project-text-watermarking->map
+       (.retrieve service (->project-text-watermarking-retrieve-params project-id))))))
+
+(defn update-project-text-watermarking
+  "Update a project's text-watermarking configuration with `:enabled-model-ids` and `:source`."
+  [^OpenAIClient client project-id opts]
+  (impl/with-api-errors
+    (let [^ProjectService projects (.projects (organization client))
+          ^com.openai.services.blocking.admin.organization.projects.TextWatermarkingService service
+          (.textWatermarking projects)]
+      (project-text-watermarking->map
+       (.update service (->project-text-watermarking-update-params project-id opts))))))
 (defn- ->role-create-params ^RoleCreateParams [{:keys [role-name permissions description]}]
   (when-not role-name (impl/missing-key! :role-name))
   (when-not permissions (impl/missing-key! :permissions))
