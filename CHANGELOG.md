@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-14
+
+### Added
+
+- Support organization and project text-watermarking retrieval and updates.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.4.0.
+
 ## [1.3.0] - 2026-12-14
 
 ### Added
