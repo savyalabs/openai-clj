@@ -17,25 +17,25 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.5.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.6.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.5.0"]
+[net.clojars.savya/openai-clj "1.6.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.5.0](https://github.com/openai/openai-java/releases/tag/v5.5.0).
+Tracks [`com.openai/openai-java` 5.6.0](https://github.com/openai/openai-java/releases/tag/v5.6.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
 minor version, and fixes bump the patch version. The library version is
 independent of the openai-java version.
 
-This release adds expiration policies for beta Agent sessions.
+This release adds organization webhook management.
 
 ### Upgrading to 1.0.0
 

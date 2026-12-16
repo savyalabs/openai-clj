@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-16
+
+### Added
+
+- Add organization webhook create, retrieve, update, list, delete, secret rotation, test, and event-type operations.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.6.0.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added

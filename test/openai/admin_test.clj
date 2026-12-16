@@ -31,6 +31,7 @@
            (com.openai.models.admin.organization.health.alerts AlertRetrieveParams)
            (com.openai.models.admin.organization.workloadidentityproviders WorkloadIdentityProvider WorkloadIdentityProviderCreateParams WorkloadIdentityProviderListParams)
            (com.openai.models.admin.organization.workloadidentityproviders.federationrules FederationRule FederationRuleCreateParams FederationRuleListParams)
+           (com.openai.models.admin.organization.webhooks OrganizationWebhookDeletion OrganizationWebhookEndpoint OrganizationWebhookEndpointWithSecret OrganizationWebhookEventTypeList OrganizationWebhookTestResult WebhookCreateParams WebhookDeleteParams WebhookListPage WebhookListParams WebhookRetrieveParams WebhookRotateSecretParams WebhookTestParams WebhookUpdateParams)
            (com.openai.models.admin.organization.usage UsageCompletionsParams UsageCostsParams UsageDecisionsParams
                                                       UsageWebSearchCallsParams
                                                       UsageDecisionsResponse$Data
@@ -44,7 +45,8 @@
                                                       UsageCostsResponse$Data$Result$OrganizationCostsResult$ApiSource)
            (com.openai.services.blocking AdminService)
            (com.openai.services.blocking.admin OrganizationService)
-           (com.openai.services.blocking.admin.organization ApiKeySettingService ProjectService ServiceTierSettingService TextWatermarkingService)))
+           (com.openai.services.blocking.admin.organization ApiKeySettingService ProjectService ServiceTierSettingService TextWatermarkingService WebhookService)
+           (com.openai.services.blocking.admin.organization.webhooks EventTypeService)))
 (set! *warn-on-reflection* true)
 
 (defn- client-for-organization [organization]
@@ -53,6 +55,158 @@
 
 (defn- opt [value]
   (impl/opt-get value))
+
+(defn- admin-api [sym]
+  (some-> (ns-resolve 'openai.admin sym) deref))
+
+(defn- organization-webhook-endpoint []
+  (impl/sdk-input-object
+   {:id "we_123" :created-at 1 :event-types ["response.completed"] :name "primary"
+    :object "organization.webhook" :signing-secret-hint "whsec_..." :updated-at 2
+    :url "https://example.test/webhooks"}
+   OrganizationWebhookEndpoint))
+
+(defn- organization-webhook-endpoint-with-secret []
+  (impl/sdk-input-object
+   {:id "we_123" :created-at 1 :event-types ["response.completed"] :name "primary"
+    :object "organization.webhook" :signing-secret "whsec_secret"
+    :signing-secret-hint "whsec_..." :updated-at 2 :url "https://example.test/webhooks"}
+   OrganizationWebhookEndpointWithSecret))
+
+(deftest organization-webhook-params-and-sdk-wire-responses
+  (let [create-params (admin-api '->organization-webhook-create-params)
+        update-params (admin-api '->organization-webhook-update-params)
+        retrieve-params (admin-api '->organization-webhook-retrieve-params)
+        delete-params (admin-api '->organization-webhook-delete-params)
+        rotate-params (admin-api '->organization-webhook-rotate-secret-params)
+        test-params (admin-api '->organization-webhook-test-params)
+        list-params (admin-api '->organization-webhook-list-params)
+        endpoint->map (admin-api 'organization-webhook-endpoint->map)
+        endpoint-with-secret->map (admin-api 'organization-webhook-endpoint-with-secret->map)
+        deletion->map (admin-api 'organization-webhook-deletion->map)
+        test-result->map (admin-api 'organization-webhook-test-result->map)]
+    (if (every? some? [create-params update-params retrieve-params delete-params rotate-params test-params
+                        list-params endpoint->map endpoint-with-secret->map deletion->map test-result->map])
+      (let [^WebhookCreateParams create
+        (create-params
+         {:name "primary" :url "https://example.test/webhooks"
+          :event-types [:response.completed :batch.completed]})
+        ^WebhookUpdateParams update
+        (update-params
+         "we_123" {:name "secondary" :url "https://example.test/updated"
+                   :event-types [:response.completed]})
+        ^WebhookRetrieveParams retrieve (retrieve-params "we_123")
+        ^WebhookDeleteParams delete (delete-params "we_123")
+        ^WebhookRotateSecretParams rotate
+        (rotate-params
+         "we_123" {:keep-old-secret-active-for-24-hours true})
+        ^WebhookTestParams test (test-params
+                                 "we_123" {:event-type :response.completed})
+        ^WebhookListParams list (list-params
+                                 {:after "we_122" :limit 10 :order :desc})
+        endpoint (organization-webhook-endpoint)
+        endpoint-with-secret (organization-webhook-endpoint-with-secret)
+        deletion (impl/sdk-input-object {:id "we_123" :deleted true :object "organization.webhook.deleted"}
+                                        OrganizationWebhookDeletion)
+        result (impl/sdk-input-object {:event-type "response.completed" :object "organization.webhook.test"
+                                       :status-code 200 :success true :webhook-endpoint-id "we_123"}
+                                      OrganizationWebhookTestResult)]
+    (is (= ["response.completed" "batch.completed"] (opt (.eventTypes create))))
+    (is (= "primary" (opt (.name create))))
+    (is (= "https://example.test/webhooks" (opt (.url create))))
+    (is (= "we_123" (opt (.webhookEndpointId update))))
+    (is (= ["response.completed"] (opt (.eventTypes update))))
+    (is (= "secondary" (opt (.name update))))
+    (is (= "https://example.test/updated" (opt (.url update))))
+    (is (= "we_123" (opt (.webhookEndpointId retrieve))))
+    (is (= "we_123" (opt (.webhookEndpointId delete))))
+    (is (= "we_123" (opt (.webhookEndpointId rotate))))
+    (is (= "we_123" (opt (.webhookEndpointId test))))
+    (is (true? (opt (.keepOldSecretActiveFor24Hours rotate))))
+    (is (= "response.completed" (opt (.eventType test))))
+    (is (= "we_122" (opt (.after list))))
+    (is (= 10 (opt (.limit list))))
+    (is (= "desc" (.asString ^com.openai.models.admin.organization.webhooks.WebhookListParams$Order
+                               (opt (.order list)))))
+    (is (= {:id "we_123" :created-at 1 :event-types ["response.completed"] :name "primary"
+            :signing-secret-hint "whsec_..." :updated-at 2 :url "https://example.test/webhooks"}
+           (endpoint->map endpoint)))
+    (is (= "whsec_secret" (:signing-secret
+                             (endpoint-with-secret->map endpoint-with-secret))))
+    (is (= {:id "we_123" :deleted true}
+           (deletion->map deletion)))
+    (is (= {:event-type "response.completed" :status-code 200 :success true
+            :webhook-endpoint-id "we_123"}
+           (test-result->map result))))
+      (is false "organization webhook parameter and response helpers are not implemented"))))
+
+(deftest organization-webhook-public-functions-reach-sdk-services
+  (let [create (admin-api 'create-organization-webhook)
+        get (admin-api 'get-organization-webhook)
+        update (admin-api 'update-organization-webhook)
+        list-webhooks (admin-api 'list-organization-webhooks)
+        delete (admin-api 'delete-organization-webhook)
+        rotate (admin-api 'rotate-organization-webhook-secret)
+        test-webhook (admin-api 'test-organization-webhook)
+        list-event-types (admin-api 'list-organization-webhook-event-types)]
+    (if (every? some? [create get update list-webhooks delete rotate test-webhook list-event-types])
+      (let [calls (atom [])
+        event-types (proxy [EventTypeService] []
+                      (list [params]
+                        (swap! calls conj [:event-types params])
+                        (impl/sdk-input-object {:data ["response.completed" "batch.completed"]
+                                                :object "list"}
+                                               OrganizationWebhookEventTypeList)))
+        service-ref (atom nil)
+        service (proxy [WebhookService] []
+                  (create [params] (swap! calls conj [:create params]) (organization-webhook-endpoint-with-secret))
+                  (retrieve [params] (swap! calls conj [:retrieve params]) (organization-webhook-endpoint))
+                  (update [params] (swap! calls conj [:update params]) (organization-webhook-endpoint))
+                  (delete [params]
+                    (swap! calls conj [:delete params])
+                    (impl/sdk-input-object {:id "we_123" :deleted true :object "organization.webhook.deleted"}
+                                           OrganizationWebhookDeletion))
+                  (rotateSecret [params] (swap! calls conj [:rotate-secret params]) (organization-webhook-endpoint-with-secret))
+                  (test [params]
+                    (swap! calls conj [:test params])
+                    (impl/sdk-input-object {:event-type "response.completed" :object "organization.webhook.test"
+                                            :status-code 200 :success true :webhook-endpoint-id "we_123"}
+                                           OrganizationWebhookTestResult))
+                  (list [params]
+                    (swap! calls conj [:list params])
+                    (-> (WebhookListPage/builder) (.service @service-ref) (.params params)
+                        (.response (impl/sdk-input-object
+                                    {:data [(impl/sdk-object->clj (organization-webhook-endpoint))]
+                                     :first-id "we_123" :has-more false :last-id "we_123" :object "list"}
+                                    (Class/forName "com.openai.models.admin.organization.webhooks.WebhookListPageResponse")))
+                        (.build)))
+                  (eventTypes [] event-types))
+        _ (reset! service-ref service)
+        organization (proxy [OrganizationService] [] (webhooks [] service))
+        client (client-for-organization organization)]
+    (is (= "whsec_secret" (:signing-secret
+                             (create
+                              client {:name "primary" :url "https://example.test/webhooks"
+                                      :event-types [:response.completed]}))))
+    (is (= "we_123" (:id (get client "we_123"))))
+    (is (= "primary" (:name (update
+                               client "we_123" {:name "primary" :url "https://example.test/webhooks"
+                                                :event-types [:response.completed]}))))
+    (is (= [{:id "we_123" :created-at 1 :event-types ["response.completed"] :name "primary"
+            :signing-secret-hint "whsec_..." :updated-at 2 :url "https://example.test/webhooks"}]
+           (list-webhooks client {:after "we_122" :limit 10 :order :desc})))
+    (is (= {:id "we_123" :deleted true}
+           (delete client "we_123")))
+    (is (= "whsec_secret" (:signing-secret
+                             (rotate
+                              client "we_123" {:keep-old-secret-active-for-24-hours true}))))
+    (is (= {:event-type "response.completed" :status-code 200 :success true :webhook-endpoint-id "we_123"}
+           (test-webhook client "we_123" {:event-type :response.completed})))
+    (is (= ["response.completed" "batch.completed"]
+           (list-event-types client)))
+    (is (= [:create :retrieve :update :list :delete :rotate-secret :test :event-types]
+           (mapv first @calls))))
+      (is false "organization webhook public functions are not implemented"))))
 
 (deftest text-watermarking-builds-all-update-params
   (let [^TextWatermarkingUpdateParams organization
