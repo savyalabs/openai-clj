@@ -24,9 +24,12 @@
            (com.openai.models.admin.organization.users OrganizationUser UserDeleteResponse UserListPage UserListParams UserUpdateParams)
            (com.openai.models.admin.organization.workloadidentityproviders WorkloadIdentityProvider WorkloadIdentityProviderCreateParams WorkloadIdentityProviderCreateParams$Body WorkloadIdentityProviderDeleteParams WorkloadIdentityProviderListPage WorkloadIdentityProviderListParams WorkloadIdentityProviderListParams$Order WorkloadIdentityProviderRetrieveParams WorkloadIdentityProviderUpdateParams WorkloadIdentityProviderUpdateParams$Body)
            (com.openai.models.admin.organization.workloadidentityproviders.federationrules FederationRule FederationRuleCreateParams FederationRuleCreateParams$Body FederationRuleDeleteParams FederationRuleListPage FederationRuleListParams FederationRuleListParams$Order FederationRuleRetrieveParams FederationRuleUpdateParams FederationRuleUpdateParams$Body)
+           (com.openai.models.admin.organization.webhooks OrganizationWebhookDeletion OrganizationWebhookEndpoint OrganizationWebhookEndpointWithSecret OrganizationWebhookTestResult WebhookCreateParams WebhookDeleteParams WebhookListPage WebhookListParams WebhookListParams$Order WebhookRetrieveParams WebhookRotateSecretParams WebhookTestParams WebhookUpdateParams)
+           (com.openai.models.admin.organization.webhooks.eventtypes EventTypeListParams)
            (com.openai.services.blocking.admin OrganizationService)
-           (com.openai.services.blocking.admin.organization AdminApiKeyService ApiKeySettingService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService ServiceTierSettingService SpendAlertService SpendLimitService TextWatermarkingService UsageService UserService WorkloadIdentityProviderService)
+           (com.openai.services.blocking.admin.organization AdminApiKeyService ApiKeySettingService AuditLogService CertificateService DataRetentionService ExternalKeyService ExternalStorageService GroupService HealthService InviteService ProjectService RoleService ServiceTierSettingService SpendAlertService SpendLimitService TextWatermarkingService UsageService UserService WebhookService WorkloadIdentityProviderService)
            (com.openai.services.blocking.admin.organization.health AlertRuleService AlertService)
+           (com.openai.services.blocking.admin.organization.webhooks EventTypeService)
            (com.openai.services.blocking.admin.organization.workloadidentityproviders FederationRuleService)))
 (set! *warn-on-reflection* true)
 
@@ -69,6 +72,157 @@
 (defn update-organization [^OpenAIClient client opts]
   (impl/with-api-errors
     (organization-profile->map (.update (organization client) (->organization-update-params opts)))))
+
+(defn- organization-webhook-endpoint->map [^OrganizationWebhookEndpoint endpoint]
+  (cond-> {:id (impl/opt-get (.id endpoint))
+           :created-at (impl/opt-get (.createdAt endpoint))
+           :event-types (vec (impl/opt-get (.eventTypes endpoint)))
+           :name (impl/opt-get (.name endpoint))
+           :url (impl/opt-get (.url endpoint))}
+    (.isPresent (.signingSecretHint endpoint))
+    (assoc :signing-secret-hint (impl/opt-get (.signingSecretHint endpoint)))
+    (.isPresent (.updatedAt endpoint))
+    (assoc :updated-at (impl/opt-get (.updatedAt endpoint)))))
+
+(defn- organization-webhook-endpoint-with-secret->map
+  [^OrganizationWebhookEndpointWithSecret endpoint]
+  (assoc (cond-> {:id (impl/opt-get (.id endpoint))
+                  :created-at (impl/opt-get (.createdAt endpoint))
+                  :event-types (vec (impl/opt-get (.eventTypes endpoint)))
+                  :name (impl/opt-get (.name endpoint))
+                  :url (impl/opt-get (.url endpoint))}
+           (.isPresent (.signingSecretHint endpoint))
+           (assoc :signing-secret-hint (impl/opt-get (.signingSecretHint endpoint)))
+           (.isPresent (.updatedAt endpoint))
+           (assoc :updated-at (impl/opt-get (.updatedAt endpoint))))
+         :signing-secret (impl/opt-get (.signingSecret endpoint))))
+
+(defn- organization-webhook-deletion->map [^OrganizationWebhookDeletion deletion]
+  {:id (impl/opt-get (.id deletion))
+   :deleted (impl/json-value->clj (impl/opt-get (.deleted deletion)))})
+
+(defn- organization-webhook-test-result->map [^OrganizationWebhookTestResult result]
+  {:event-type (impl/opt-get (.eventType result))
+   :status-code (impl/opt-get (.statusCode result))
+   :success (impl/json-value->clj (impl/opt-get (.success result)))
+   :webhook-endpoint-id (impl/opt-get (.webhookEndpointId result))})
+
+(defn- ->organization-webhook-create-params ^WebhookCreateParams
+  [{:keys [name url event-types]}]
+  (when-not name (impl/missing-key! :name))
+  (when-not url (impl/missing-key! :url))
+  (when-not event-types (impl/missing-key! :event-types))
+  (let [b (WebhookCreateParams/builder)]
+    (.name b ^String name)
+    (.url b ^String url)
+    (.eventTypes b ^java.util.List (mapv impl/enum-name event-types))
+    (.build b)))
+
+(defn- ->organization-webhook-retrieve-params ^WebhookRetrieveParams [id]
+  (when-not id (impl/missing-key! :id))
+  (-> (WebhookRetrieveParams/builder) (.webhookEndpointId ^String id) (.build)))
+
+(defn- ->organization-webhook-update-params ^WebhookUpdateParams
+  [id {:keys [name url event-types]}]
+  (when-not id (impl/missing-key! :id))
+  (let [b (WebhookUpdateParams/builder)]
+    (.webhookEndpointId b ^String id)
+    (when name (.name b ^String name))
+    (when url (.url b ^String url))
+    (when event-types (.eventTypes b ^java.util.List (mapv impl/enum-name event-types)))
+    (.build b)))
+
+(defn- ->organization-webhook-list-params ^WebhookListParams [{:keys [after limit order]}]
+  (let [b (WebhookListParams/builder)]
+    (when after (.after b ^String after))
+    (when limit (.limit b (long limit)))
+    (when order (.order b (WebhookListParams$Order/of (impl/enum-name order))))
+    (.build b)))
+
+(defn- ->organization-webhook-delete-params ^WebhookDeleteParams [id]
+  (when-not id (impl/missing-key! :id))
+  (-> (WebhookDeleteParams/builder) (.webhookEndpointId ^String id) (.build)))
+
+(defn- ->organization-webhook-rotate-secret-params ^WebhookRotateSecretParams
+  [id {:keys [keep-old-secret-active-for-24-hours]}]
+  (when-not id (impl/missing-key! :id))
+  (let [b (WebhookRotateSecretParams/builder)]
+    (.webhookEndpointId b ^String id)
+    (when (some? keep-old-secret-active-for-24-hours)
+      (.keepOldSecretActiveFor24Hours b (boolean keep-old-secret-active-for-24-hours)))
+    (.build b)))
+
+(defn- ->organization-webhook-test-params ^WebhookTestParams [id {:keys [event-type]}]
+  (when-not id (impl/missing-key! :id))
+  (when-not event-type (impl/missing-key! :event-type))
+  (let [b (WebhookTestParams/builder)]
+    (.webhookEndpointId b ^String id)
+    (.eventType b ^String (impl/enum-name event-type))
+    (.build b)))
+
+(defn create-organization-webhook
+  "Create an organization webhook with `:name`, `:url`, and `:event-types`."
+  [^OpenAIClient client req]
+  (impl/with-api-errors
+    (let [^WebhookService service (.webhooks (organization client))]
+      (organization-webhook-endpoint-with-secret->map
+       (.create service (->organization-webhook-create-params req))))))
+
+(defn get-organization-webhook
+  "Retrieve an organization webhook by ID."
+  [^OpenAIClient client id]
+  (impl/with-api-errors
+    (let [^WebhookService service (.webhooks (organization client))]
+      (organization-webhook-endpoint->map
+       (.retrieve service (->organization-webhook-retrieve-params id))))))
+
+(defn update-organization-webhook
+  "Update an organization webhook by ID."
+  [^OpenAIClient client id opts]
+  (impl/with-api-errors
+    (let [^WebhookService service (.webhooks (organization client))]
+      (organization-webhook-endpoint->map
+       (.update service (->organization-webhook-update-params id opts))))))
+
+(defn list-organization-webhooks
+  "List organization webhooks, optionally filtered with `:after`, `:limit`, and `:order`."
+  ([^OpenAIClient client] (list-organization-webhooks client {}))
+  ([^OpenAIClient client opts]
+   (impl/with-api-errors
+     (let [^WebhookService service (.webhooks (organization client))
+           ^WebhookListPage page (.list service (->organization-webhook-list-params opts))]
+       (mapv organization-webhook-endpoint->map (impl/all-pages page))))))
+
+(defn delete-organization-webhook
+  "Delete an organization webhook by ID."
+  [^OpenAIClient client id]
+  (impl/with-api-errors
+    (let [^WebhookService service (.webhooks (organization client))]
+      (organization-webhook-deletion->map
+       (.delete service (->organization-webhook-delete-params id))))))
+
+(defn rotate-organization-webhook-secret
+  "Rotate an organization webhook secret."
+  [^OpenAIClient client id opts]
+  (impl/with-api-errors
+    (let [^WebhookService service (.webhooks (organization client))]
+      (organization-webhook-endpoint-with-secret->map
+       (.rotateSecret service (->organization-webhook-rotate-secret-params id opts))))))
+
+(defn test-organization-webhook
+  "Send a test event to an organization webhook."
+  [^OpenAIClient client id req]
+  (impl/with-api-errors
+    (let [^WebhookService service (.webhooks (organization client))]
+      (organization-webhook-test-result->map
+       (.test service (->organization-webhook-test-params id req))))))
+
+(defn list-organization-webhook-event-types
+  "List event types available to organization webhooks."
+  [^OpenAIClient client]
+  (impl/with-api-errors
+    (let [^EventTypeService service (.eventTypes ^WebhookService (.webhooks (organization client)))]
+      (vec (impl/opt-get (.data (.list service (-> (EventTypeListParams/builder) (.build)))))))))
 
 (defn- api-key-settings->map [^OrganizationApiKeySettings settings]
   (impl/sdk-object->clj settings))
