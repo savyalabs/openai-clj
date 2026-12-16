@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-15
+
+### Added
+
+- Support web-search content types, image settings, and text/image search results in stable and beta Responses.
+- Return beta Agent session budget-consumed-percentage events.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.5.0.
+
 ## [1.4.0] - 2026-12-14
 
 ### Added

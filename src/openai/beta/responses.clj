@@ -477,12 +477,27 @@
     (when ranking-options (.rankingOptions b (->ranking-options ranking-options)))
     (.build b)))
 
-(defn- ->web-search-tool [{:keys [search-context-size user-location allowed-domains] :as tool}]
+(defn- ->web-search-image-settings
+  ^com.openai.models.beta.responses.BetaWebSearchTool$ImageSettings
+  [{:keys [caption max-results]}]
+  (let [b (com.openai.models.beta.responses.BetaWebSearchTool$ImageSettings/builder)]
+    (when (some? caption) (.caption b (boolean caption)))
+    (when (some? max-results) (.maxResults b (long max-results)))
+    (.build b)))
+
+(defn- ->web-search-tool
+  [{:keys [search-context-size user-location allowed-domains search-content-types image-settings] :as tool}]
   (let [b (com.openai.models.beta.responses.BetaWebSearchTool/builder)]
     (.type b com.openai.models.beta.responses.BetaWebSearchTool$Type/WEB_SEARCH)
     (when search-context-size
       (.searchContextSize b (com.openai.models.beta.responses.BetaWebSearchTool$SearchContextSize/of
                              (name search-context-size))))
+    (when search-content-types
+      (.searchContentTypes b ^java.util.List
+                           (mapv #(com.openai.models.beta.responses.BetaWebSearchTool$SearchContentType/of
+                                   (name %))
+                                 search-content-types)))
+    (when image-settings (.imageSettings b (->web-search-image-settings image-settings)))
     (when (contains? tool :allowed-domains)
       (if (seq allowed-domains)
         (let [fb (com.openai.models.beta.responses.BetaWebSearchTool$Filters/builder)]

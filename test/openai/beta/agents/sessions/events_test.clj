@@ -211,6 +211,25 @@
     (is (= :agent.session.budget-reached (:type (event->map event))))
     (is (= 42 (get-in (event->map event) [:session :spend-control :consumed])))))
 
+(deftest session-budget-consumed-percentage-event-converts-from-sdk-json
+  (let [event (impl/sdk-input-object
+               {:type "agent.session.budget.consumed_percentage"
+                :event-id "event_1"
+                :session-id "sess_123"
+                :threshold-percentage 80
+                :obfuscation "opaque"
+                :spend-control {:currency "usd" :limit 100}}
+               AgentSessionEvent)
+        event->map (implementation-var 'openai.beta.agents.sessions.events/event->map)]
+    (is (= {:type :agent.session.budget.consumed-percentage
+            :event-id "event_1"
+            :session-id "sess_123"
+            :threshold-percentage 80
+            :obfuscation "opaque"
+            :spend-control {:currency "usd" :limit 100}}
+           (select-keys (event->map event)
+                        [:type :event-id :session-id :threshold-percentage :obfuscation :spend-control])))))
+
 (deftest session-expired-event-converts
   ;; sdk-input-object deserializes this wire-shaped event JSON map through JsonValue.
   (let [event (impl/sdk-input-object

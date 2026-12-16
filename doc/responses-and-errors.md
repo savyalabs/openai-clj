@@ -24,6 +24,9 @@ currently normalized with explicit types:
 `:custom-tool-call`, `:local-shell-call`, `:computer-call`, and `:unknown`.
 Configuration-update items use `:type :configuration-update` and include their
 `:id`; when reported, reasoning is mapped as `{:reasoning {:effort <keyword>}}`.
+Web-search calls include `:results` when returned. Each result is a kebab-case
+map with `:type :text` (`:snippet`, `:title`, `:url`) or `:type :image`
+(`:caption`, image/source/thumbnail URLs, and image/thumbnail dimensions).
 
 Beta Responses accepts persistent reasoning with
 `:reasoning {:experimental {:persistent {:deadline :24h}}}`, `:clock` and
