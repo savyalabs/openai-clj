@@ -48,6 +48,9 @@ label the output, for example when you route tools from more than one source:
 ```clojure
 {:tools [{:type :web-search
           :search-context-size :low
+          :search-content-types [:text :image]
+          :image-settings {:caption true
+                           :max-results 5}
           :user-location {:city "Denver"
                           :country "US"
                           :region "CO"

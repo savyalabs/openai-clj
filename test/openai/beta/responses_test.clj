@@ -93,6 +93,24 @@
 (defn- json->output-item [m]
   (impl/sdk-input-object m BetaResponseOutputItem))
 
+(deftest maps-beta-web-search-results-from-sdk-json
+  (let [item (json->output-item
+              {:type :web-search-call
+               :id "web_1"
+               :status :completed
+               :results [{:type :text :snippet "SDK guide" :title "Guide" :url "https://example.test/guide"}
+                         {:type :image :caption "Logo" :image-url "https://example.test/image.png"
+                          :source-website-url "https://example.test" :thumbnail-url "https://example.test/thumb.png"
+                          :image-height 800 :image-width 1200 :thumbnail-height 80 :thumbnail-width 120}]})
+        mapped (#'responses/beta-response->map (beta-response [item]))]
+    (is (= :web-search-call (get-in mapped [:output 0 :type])))
+    (is (= {:type :text :snippet "SDK guide" :title "Guide" :url "https://example.test/guide"}
+           (get-in mapped [:output 0 :results 0])))
+    (is (= {:type :image :caption "Logo" :image-url "https://example.test/image.png"
+            :source-website-url "https://example.test" :thumbnail-url "https://example.test/thumb.png"
+            :image-height 800 :image-width 1200 :thumbnail-height 80 :thumbnail-width 120}
+           (get-in mapped [:output 0 :results 1])))))
+
 (deftest translates-beta-media-input-and-new-tools
   (let [p (#'responses/->params
            {:model "gpt-6.3-astra"
@@ -445,7 +463,9 @@
            {:model "gpt-beta"
             :input "hi"
             :tools [{:type :function :name "weather"}
-                    {:type :web-search}
+                    {:type :web-search
+                     :search-content-types [:text :image]
+                     :image-settings {:caption true :max-results 3}}
                     {:type :file-search :vector-store-ids ["vs_1"]}
                     {:type :mcp :server-label "docs"}
                     {:type :code-interpreter}
@@ -457,9 +477,15 @@
                     {:type :apply-patch}
                     {:type :custom :name "lint" :format :text}
                     {:type :tool-search :parameters {:query "lint"}}]})
-        tools (impl/opt-get (.tools p))]
+        tools (impl/opt-get (.tools p))
+        web-search (.asWebSearch (nth tools 1))
+        image-settings (impl/opt-get (.imageSettings web-search))]
     (is (.isFunction (nth tools 0)))
     (is (.isWebSearch (nth tools 1)))
+    (is (= ["text" "image"]
+           (mapv #(.asString %) (impl/opt-get (.searchContentTypes web-search)))))
+    (is (true? (impl/opt-get (.caption image-settings))))
+    (is (= 3 (impl/opt-get (.maxResults image-settings))))
     (is (= ["vs_1"] (vec (impl/opt-get (.vectorStoreIds (.asFileSearch (nth tools 2)))))))
     (is (.isMcp (nth tools 3)))
     (is (.isCodeInterpreter (nth tools 4)))

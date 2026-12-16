@@ -150,6 +150,29 @@
 (defn- input-token-count-params [m]
   (#'openai/->input-token-count-params m))
 
+(deftest passes-through-gpt-6-3-astra-law-model-id
+  (is (= "gpt-6.3-astra-law"
+         (.asString (impl/opt-get (.model (params {:model "gpt-6.3-astra-law" :input "hi"})))))))
+
+(deftest maps-web-search-results-from-sdk-json
+  (let [item (impl/sdk-input-object
+              {:type :web-search-call
+               :id "web_1"
+               :status :completed
+               :results [{:type :text :snippet "SDK guide" :title "Guide" :url "https://example.test/guide"}
+                         {:type :image :caption "Logo" :image-url "https://example.test/image.png"
+                          :source-website-url "https://example.test" :thumbnail-url "https://example.test/thumb.png"
+                          :image-height 800 :image-width 1200 :thumbnail-height 80 :thumbnail-width 120}]}
+              ResponseOutputItem)
+        mapped (output-item->map item)]
+    (is (= :web-search-call (:type mapped)))
+    (is (= {:type :text :snippet "SDK guide" :title "Guide" :url "https://example.test/guide"}
+           (first (:results mapped))))
+    (is (= {:type :image :caption "Logo" :image-url "https://example.test/image.png"
+            :source-website-url "https://example.test" :thumbnail-url "https://example.test/thumb.png"
+            :image-height 800 :image-width 1200 :thumbnail-height 80 :thumbnail-width 120}
+           (second (:results mapped))))))
+
 (deftest accepts-all-stable-response-input-item-variants
   (doseq [[type item? item]
           [[:additional-tools #(.isAdditionalTools %) {:type :additional-tools :tools []}]
@@ -690,10 +713,17 @@
                                                                   :country "US"
                                                                   :region "CO"
                                                                   :timezone "America/Denver"}
+                                                  :search-content-types [:text :image]
+                                                  :image-settings {:caption true
+                                                                   :max-results 3}
                                                   :allowed-domains ["example.com"]}]}))))]
       (is (.isWebSearch t))
       (is (= "high" (.asString (opt (.searchContextSize (.asWebSearch t))))))
       (is (= "Denver" (opt (.city (opt (.userLocation (.asWebSearch t)))))))
+      (is (= ["text" "image"]
+             (mapv #(.asString %) (opt (.searchContentTypes (.asWebSearch t))))))
+      (is (true? (opt (.caption (opt (.imageSettings (.asWebSearch t)))))))
+      (is (= 3 (opt (.maxResults (opt (.imageSettings (.asWebSearch t)))))))
       (is (= ["example.com"]
              (vec (opt (.allowedDomains (opt (.filters (.asWebSearch t))))))))))
   (testing "file search tool"

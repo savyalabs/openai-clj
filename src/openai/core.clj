@@ -296,7 +296,10 @@
                                          WebSearchTool$Builder
                                          WebSearchTool$Filters
                                          WebSearchTool$Filters$Builder
+                                         WebSearchTool$ImageSettings
+                                         WebSearchTool$ImageSettings$Builder
                                          WebSearchTool$SearchContextSize
+                                         WebSearchTool$SearchContentType
                                          WebSearchTool$UserLocation
                                          WebSearchTool$UserLocation$Builder
                                          WebSearchTool$Type)
@@ -800,12 +803,23 @@
     (when timezone (.timezone b ^String timezone))
     (.build b)))
 
+(defn- ->web-search-image-settings ^WebSearchTool$ImageSettings
+  [{:keys [caption max-results]}]
+  (let [^WebSearchTool$ImageSettings$Builder b (WebSearchTool$ImageSettings/builder)]
+    (when (some? caption) (.caption b (boolean caption)))
+    (when (some? max-results) (.maxResults b (long max-results)))
+    (.build b)))
+
 (defn- ->web-search-tool ^WebSearchTool
-  [{:keys [search-context-size user-location allowed-domains] :as tool}]
+  [{:keys [search-context-size user-location allowed-domains search-content-types image-settings] :as tool}]
   (let [^WebSearchTool$Builder b (WebSearchTool/builder)]
     (.type b WebSearchTool$Type/WEB_SEARCH)
     (when search-context-size
       (.searchContextSize b (WebSearchTool$SearchContextSize/of (name search-context-size))))
+    (when search-content-types
+      (.searchContentTypes b ^java.util.List
+                           (mapv #(WebSearchTool$SearchContentType/of (name %)) search-content-types)))
+    (when image-settings (.imageSettings b (->web-search-image-settings image-settings)))
     (when user-location (.userLocation b (->web-search-user-location user-location)))
     (when (contains? tool :allowed-domains)
       (.filters b (->web-search-filters {:allowed-domains allowed-domains})))
@@ -1179,7 +1193,9 @@
       (string? (:execution m)) (update :execution impl/->keyword))))
 
 (defn- web-search-call->map [^ResponseFunctionWebSearch c]
-  (sdk-output->map :web-search-call c))
+  (update (sdk-output->map :web-search-call c) :results
+          (fn [results]
+            (mapv #(update % :type impl/->keyword) results))))
 
 (defn- file-search-call->map [^com.openai.models.responses.ResponseFileSearchToolCall c]
   (sdk-output->map :file-search-call c))
