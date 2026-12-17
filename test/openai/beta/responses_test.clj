@@ -21,6 +21,7 @@
                                              BetaResponseUsage$InputTokensDetails$CacheWriteTokensDetails
                                              BetaResponseUsage$OutputTokensDetails
                                              BetaResponseFunctionToolCall
+                                             BetaResponseInputItem
                                              BetaResponseOutputItem
                                              BetaResponseOutputItem$AgentMessage
                                              BetaResponseOutputMessage
@@ -121,10 +122,12 @@
                                 :prompt-cache-breakpoint {:ttl :30m}}
                                {:type :input-video
                                 :file-id "file_video"
-                                :execution :server}
+                                :execution :server
+                                :prompt-cache-breakpoint {:ttl :12h}}
                                {:type :input-video
                                 :video-id "video_client"
-                                :execution :client}]}]
+                                :execution :client
+                                :prompt-cache-breakpoint {:ttl :30m}}]}]
             :reasoning {:experimental {:persistent {:deadline :24h}}}
             :tools [{:type :clock}
                     {:type :video-read :execution :client}]})
@@ -144,14 +147,34 @@
                .ttl impl/opt-get .asString)))
     (is (.isHostedVideoReference (second content)))
     (is (= "file_video" (-> content second .asHostedVideoReference .fileId impl/opt-get)))
+    (is (= "12h" (-> content second .asHostedVideoReference .promptCacheBreakpoint impl/opt-get
+                     .ttl impl/opt-get .asString)))
     (is (.isClientVideoReference (nth content 2)))
     (is (= "video_client" (-> content (nth 2) .asClientVideoReference .videoId impl/opt-get)))
+    (is (= "30m" (-> content (nth 2) .asClientVideoReference .promptCacheBreakpoint impl/opt-get
+                     .ttl impl/opt-get .asString)))
     (is (= "24h"
            (-> p .reasoning impl/opt-get .experimental impl/opt-get .persistent impl/opt-get
                .deadline impl/opt-get .asString)))
     (is (.isClock (first tools)))
     (is (.isVideoRead (second tools)))
     (is (= "client" (-> tools second .asVideoRead .execution impl/opt-get .asString)))))
+
+(deftest maps-beta-returned-video-input-with-cache-breakpoint
+  (let [item (impl/sdk-input-object
+              {:type :message
+               :role :user
+               :content [{:type :input-video
+                          :file-id "file_video"
+                          :execution :server
+                          :prompt-cache-breakpoint {:ttl :12h}}]}
+              BetaResponseInputItem)
+        mapped (#'responses/normalize-value (impl/sdk-object->clj item))]
+    (is (= {:type :input-video
+            :file-id "file_video"
+            :execution :server
+            :prompt-cache-breakpoint {:ttl :12h}}
+           (first (:content mapped))))))
 
 (deftest maps-new-beta-response-items-from-sdk-json
   (let [items [(json->output-item {:type :clock-call

@@ -28,12 +28,14 @@ Web-search calls include `:results` when returned. Each result is a kebab-case
 map with `:type :text` (`:snippet`, `:title`, `:url`) or `:type :image`
 (`:caption`, image/source/thumbnail URLs, and image/thumbnail dimensions).
 
-Beta Responses accepts persistent reasoning with
+Stable and beta Responses accept video user-message content parts with a
+hosted `:file-id` or client-side `:video-id`, `:execution :server|:client`,
+and an optional `:prompt-cache-breakpoint` such as `{:ttl :12h}`. Beta
+Responses additionally accepts persistent reasoning with
 `:reasoning {:experimental {:persistent {:deadline :24h}}}`, `:clock` and
 `:video-read` tools, and user-message content parts for `:input-audio` and
-`:input-video`. Audio parts accept `:audio-url`, `:file-id`, or `:data`; video
-parts accept hosted `:file-id` or client-side `:video-id`, with `:execution`
-set to `:server` or `:client`. Beta response maps expose clock, video-read,
+`:input-video`. Audio parts accept `:audio-url`, `:file-id`, or `:data`. Beta
+response maps expose clock, video-read,
 reasoning-deadline, and current-time reminder items as kebab-case maps with
 keyword enum values.
 

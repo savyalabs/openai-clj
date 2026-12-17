@@ -230,6 +230,21 @@
            (select-keys (event->map event)
                         [:type :event-id :session-id :threshold-percentage :obfuscation :spend-control])))))
 
+(deftest session-outcome-events-convert-from-sdk-json
+  (let [event (impl/sdk-input-object
+               {:type "agent.session.outcome.evaluation.completed"
+                :event-id "event_1" :session-id "sess_123" :turn-id "turn_123"
+                :evaluation {:id "eval_123" :outcome-id "outcome_123" :session-id "sess_123"
+                             :status "completed" :verdict "pass" :iteration 1}}
+               AgentSessionEvent)
+        event->map (implementation-var 'openai.beta.agents.sessions.events/event->map)]
+    (is (= {:type :agent.session.outcome.evaluation.completed
+            :event-id "event_1" :session-id "sess_123" :turn-id "turn_123"
+            :evaluation {:id "eval_123" :outcome-id "outcome_123" :session-id "sess_123"
+                         :status :completed :verdict :pass :iteration 1}}
+           (select-keys (event->map event)
+                        [:type :event-id :session-id :turn-id :evaluation])))))
+
 (deftest session-expired-event-converts
   ;; sdk-input-object deserializes this wire-shaped event JSON map through JsonValue.
   (let [event (impl/sdk-input-object

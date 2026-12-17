@@ -69,7 +69,7 @@
   (.convert (json-value x) target))
 
 (defn- normalize-map [x]
-  (let [enum-keys #{"cyber" "object" "role" "review" "status" "type"}]
+  (let [enum-keys #{"cyber" "object" "role" "review" "status" "type" "verdict"}]
     (walk/postwalk
      (fn [v]
        (if (map? v)
@@ -163,13 +163,17 @@
   (sdk-value m SessionCreateParams$StreamOptions))
 
 (defn- ->session-create-params ^SessionCreateParams
-  [{:keys [environment agent agent-id expires-after input metadata review spend-control vault-ids prompt-cache-options stream-options access-programs] :as req}]
+  [{:keys [environment agent agent-id events expires-after input metadata review spend-control vault-ids prompt-cache-options stream-options access-programs] :as req}]
   (when-not environment (impl/missing-key! :environment))
   (when-not (or agent-id agent) (impl/missing-key! :agent-id-or-agent))
   (let [b (SessionCreateParams/builder)]
     (.environment b (->environment environment))
     (when agent (.agent b (->agent agent)))
     (when agent-id (.agentId b ^String agent-id))
+    (when events
+      (.events b ^java.util.List
+               (mapv #(impl/sdk-input-object % com.openai.models.beta.agents.AgentSessionInputParam)
+                     events)))
     (when expires-after (.expiresAfter b (->expires-after expires-after)))
     (when input (.input b (->input input)))
     (when metadata (.metadata b (->create-metadata metadata)))
@@ -179,7 +183,7 @@
     (when stream-options (.streamOptions b (->stream-options stream-options)))
     (when access-programs (.accessPrograms b (->create-access-programs access-programs)))
     (when vault-ids (.vaultIds b ^java.util.List (vec vault-ids)))
-    (doseq [[k v] (dissoc req :environment :agent :agent-id :expires-after :input
+    (doseq [[k v] (dissoc req :environment :agent :agent-id :events :expires-after :input
                           :metadata :review :spend-control :vault-ids :prompt-cache-options :stream-options
                           :access-programs)]
       (.putAdditionalBodyProperty b (wire-name k) (json-value v)))

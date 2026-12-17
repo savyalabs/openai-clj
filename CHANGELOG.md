@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-16
+
+### Added
+
+- Add beta Agent Session outcome commands, outcome events, and outcome-evaluation retrieve and list operations.
+- Add stable Responses video inputs with prompt cache breakpoints.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.7.0.
+
 ## [1.6.0] - 2026-12-16
 
 ### Added

@@ -17,18 +17,18 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.6.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.7.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.6.0"]
+[net.clojars.savya/openai-clj "1.7.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.6.0](https://github.com/openai/openai-java/releases/tag/v5.6.0).
+Tracks [`com.openai/openai-java` 5.7.0](https://github.com/openai/openai-java/releases/tag/v5.7.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
@@ -322,6 +322,7 @@ turns against an agent, subagents spawned within a session, sandboxed
          '[openai.beta.agents.sessions.turns.items :as turn-items]
          '[openai.beta.agents.sessions.items :as items]
          '[openai.beta.agents.sessions.events :as events]
+         '[openai.beta.agents.sessions.outcome-evaluations :as outcome-evaluations]
          '[openai.beta.agents.sessions.artifacts :as artifacts]
          '[openai.beta.agents.sessions.subagents :as subagents]
          '[openai.beta.agents.sessions.subagents.items :as subagent-items]
@@ -369,6 +370,9 @@ turns against an agent, subagents spawned within a session, sandboxed
 ;; Stream callbacks receive maps such as {:type :agent.session.environment.reset
 ;;                                       :event-id "event_..." :environment-id "env_..."
 ;;                                       :reset-count 1 :turn-id nil}
+;; Outcome evaluation records can be retrieved individually or listed per session.
+(outcome-evaluations/retrieve client "sess_..." "outcome_..." "eval_...")
+(outcome-evaluations/list client "sess_..." {:outcome-id "outcome_..." :order :desc})
 (artifacts/list client "sess_...")
 (artifacts/content client "sess_..." "artifact_...")
 
@@ -563,9 +567,10 @@ accept kebab-case request maps. Realtime WebSockets take a transport config map.
 
 Beta Responses additionally accepts persistent reasoning,
 `{:reasoning {:experimental {:persistent {:deadline :24h}}}}`, and the
-`:clock` and `:video-read` tools. Its user-message content supports
-`:input-audio` and `:input-video`; video parts use a hosted `:file-id` or a
-client-side `:video-id` together with `:execution :server|:client`.
+`:clock` and `:video-read` tools. Stable and beta Responses user-message
+content supports `:input-video`; video parts use a hosted `:file-id` or a
+client-side `:video-id` together with `:execution :server|:client`, and may
+set `:prompt-cache-breakpoint`, for example `{:ttl :12h}`.
 
 Webhook endpoint management is available from `openai.webhooks`: `create`,
 `list`, `retrieve`, `update`, `delete`, `rotate-secret`,
@@ -577,7 +582,7 @@ batches, models, and stored Chat Completions. `openai.realtime` contains
 WebSocket, session, client-secret, transcription, translation, and SIP call
 helpers. `openai.live` contains WebRTC session creation and lifecycle helpers.
 `openai.beta.agents` and its `sessions`, `sessions.turns`, `sessions.items`,
-`sessions.events`, `sessions.artifacts`, `sessions.subagents` (and its nested
+`sessions.events`, `sessions.outcome-evaluations`, `sessions.artifacts`, `sessions.subagents` (and its nested
 `items`/`turns`/`turns.items`), `environments` (and its nested `files` and
 `templates`), `vaults` (and its nested `credentials`), `history-stores` (and
 its nested `sessions`), and `memory-stores` (and its nested `notes`)

@@ -46,6 +46,34 @@
     (is (nil? (get (._additionalBodyProperties create-params) "spend_control")))
     (is (nil? (get (._additionalBodyProperties update-params) "spend_control")))))
 
+(deftest session-create-events-reach-typed-sdk-params
+  (let [^SessionCreateParams params
+        (#'sessions/->session-create-params
+         {:environment {:type :openai-hosted :environment-id "env_123"}
+          :agent-id "agent_123"
+          :events [{:type :agent.session.input.set-outcome
+                    :outcome {:input "complete" :max-iterations 3 :model "gpt-5"}}
+                   {:type :agent.session.input.clear-outcome}]})
+        events (.eventsOrThrow params)]
+    (is (= 2 (count events)))
+    (is (.isAgentSessionInputSetOutcome (first events)))
+    (is (= "complete"
+           (-> events first .asAgentSessionInputSetOutcome .outcomeOrThrow .inputOrThrow .asString)))
+    (is (.isClearOutcome (second events)))
+    (is (nil? (get (._additionalBodyProperties params) "events")))))
+
+(deftest session-output-includes-outcome
+  (let [session (impl/sdk-input-object
+                 {:id "sess_123" :created-at 1 :last-active-at 2
+                  :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                  :metadata {} :object "agent_session" :status "idle"
+                  :outcome {:id "outcome_123" :input "complete" :max-iterations 3
+                            :remaining-iterations 2 :model "gpt-5"}}
+                 com.openai.models.beta.agents.AgentSession)]
+    (is (= {:id "outcome_123" :input "complete" :max-iterations 3
+            :remaining-iterations 2 :model "gpt-5"}
+           (:outcome (#'sessions/sdk-object->map session))))))
+
 (deftest session-expires-after-uses-typed-sdk-properties
   (let [^SessionCreateParams create-params
         (#'sessions/->session-create-params

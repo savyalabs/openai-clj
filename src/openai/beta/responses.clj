@@ -907,7 +907,7 @@
           (map (fn [[k v]]
                  [k (let [v (normalize-value v)]
                       (cond
-                        (and (#{:type :status :role :execution :reason} k) (string? v))
+                        (and (#{:type :status :role :execution :reason :ttl} k) (string? v))
                         (impl/->keyword v)
                         (and (= :modalities k) (vector? v))
                         (mapv #(if (keyword? %) % (impl/->keyword %)) v)
