@@ -70,10 +70,16 @@
     (when (some? include-obfuscation) (.includeObfuscation b (boolean include-obfuscation)))
     (.build b))))
 
+(defn- normalize-evaluation [evaluation]
+  (cond-> evaluation
+    (string? (:status evaluation)) (update :status impl/->keyword)
+    (string? (:verdict evaluation)) (update :verdict impl/->keyword)))
+
 (defn- event->map ^clojure.lang.IPersistentMap [^AgentSessionEvent event]
   (let [m (impl/sdk-object->clj event)]
     (cond-> m
-      (string? (:type m)) (update :type impl/->keyword))))
+      (string? (:type m)) (update :type impl/->keyword)
+      (:evaluation m) (update :evaluation normalize-evaluation))))
 
 (defn create
   "Create input events for an Agent Session.

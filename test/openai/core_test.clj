@@ -499,6 +499,25 @@
     (is (= "12h" (-> content second .asInputImage .promptCacheBreakpoint opt .ttl opt .asString)))
     (is (= "30m" (-> content (nth 2) .asInputFile .promptCacheBreakpoint opt .ttl opt .asString)))))
 
+(deftest translates-stable-video-media-input-with-cache-breakpoint
+  (let [p (params {:model "gpt-5"
+                   :input [{:role :user
+                            :content [{:type :input-video
+                                       :file-id "file_video"
+                                       :execution :server
+                                       :prompt-cache-breakpoint {:ttl :12h}}
+                                      {:type :input-video
+                                       :video-id "video_client"
+                                       :execution :client
+                                       :prompt-cache-breakpoint {:ttl :30m}}]}]})
+        content (-> p .input opt .asMediaInputItemList first .asUserMessage .content opt)]
+    (is (.isHostedVideoReference (first content)))
+    (is (= "file_video" (-> content first .asHostedVideoReference .fileId opt)))
+    (is (= "12h" (-> content first .asHostedVideoReference .promptCacheBreakpoint opt .ttl opt .asString)))
+    (is (.isClientVideoReference (second content)))
+    (is (= "video_client" (-> content second .asClientVideoReference .videoId opt)))
+    (is (= "30m" (-> content second .asClientVideoReference .promptCacheBreakpoint opt .ttl opt .asString)))))
+
 (deftest translates-message-vector-input
   (let [p (params {:model "gpt-5.2"
                    :input [{:role :system :content "sys"}
@@ -1273,6 +1292,26 @@
         rebuilt (openai/response-input-item m)]
     (is (.isResponseOutputMessage rebuilt))
     (is (= "msg_1" (opt (.id (.asResponseOutputMessage rebuilt)))))))
+
+(deftest maps-returned-video-input-content
+  (let [video (impl/sdk-input-object
+               {:type "input_video" :file-id "file_video" :execution "server"
+                :prompt-cache-breakpoint {:ttl "12h"}}
+               com.openai.models.responses.ResponseReturnedVideoReference)
+        item (ResponseItem/ofResponseInputMessageItem
+              (-> (com.openai.models.responses.ResponseInputMessageItem/builder)
+                  (.id "msg_video")
+                  (.role (com.openai.models.responses.ResponseInputMessageItem$Role/of "user"))
+                  (.content [(com.openai.models.responses.ResponseInputContent/ofInputVideoReference video)])
+                  (.build)))]
+    (is (= {:type :message
+            :id "msg_video"
+            :role :user
+            :content [{:type :input-video
+                       :file-id "file_video"
+                       :execution :server
+                       :prompt-cache-breakpoint {:ttl :12h}}]}
+           (response-item->map item)))))
 
 (defn- unknown-item []
   (ResponseOutputItem/ofImageGenerationCall

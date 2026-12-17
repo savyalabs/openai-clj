@@ -632,6 +632,35 @@
     (throw (ex-info (str "Unknown content type " type)
                     {:openai/error :unknown-content-type :type type}))))
 
+(defn- media-user-message? [{:keys [role content]}]
+  (and role
+       (sequential? content)
+       (some #(#{:input-audio :input-video} (keyword (:type %))) content)))
+
+(declare response-input-item)
+
+(defn- media-input-item? [item]
+  (or (media-user-message? item)
+      (#{:video-metadata-call :video-read-call
+         :video-metadata-call-output :video-read-call-output
+         :reasoning-deadline :current-time-reminder
+         :clock-call :clock-call-output}
+       (keyword (:type item)))))
+
+(defn- ->media-input-item
+  ^com.openai.models.responses.ResponseMediaInputItem [item]
+  (if (media-user-message? item)
+    (com.openai.models.responses.ResponseMediaInputItem/ofUserMessage
+     (impl/sdk-input-object item com.openai.models.responses.ResponseMediaUserMessage))
+    (if (#{:video-metadata-call :video-read-call
+           :video-metadata-call-output :video-read-call-output
+           :reasoning-deadline :current-time-reminder
+           :clock-call :clock-call-output}
+         (keyword (:type item)))
+      (impl/sdk-input-object item com.openai.models.responses.ResponseMediaInputItem)
+      (com.openai.models.responses.ResponseMediaInputItem/ofInput
+       (response-input-item item)))))
+
 (defn- ->message-input-item ^ResponseInputItem [{:keys [role content]}]
   (when-not role (impl/missing-key! :role))
   (when-not content (impl/missing-key! :content))
@@ -692,8 +721,11 @@
 (defn- ->input ^ResponseCreateParams$Input [input]
   (if (string? input)
     (ResponseCreateParams$Input/ofText input)
-    (ResponseCreateParams$Input/ofResponse
-     ^java.util.List (mapv response-input-item input))))
+    (if (some media-input-item? input)
+      (ResponseCreateParams$Input/ofMediaInputItemList
+       ^java.util.List (mapv ->media-input-item input))
+      (ResponseCreateParams$Input/ofResponse
+       ^java.util.List (mapv response-input-item input)))))
 
 (defn- ->reasoning ^Reasoning [{:keys [effort mode]}]
   (let [^Reasoning$Builder b (Reasoning/builder)]
@@ -1256,11 +1288,23 @@
     (.isCustomToolCallOutput item) (sdk-output->map :custom-tool-call-output (.asCustomToolCallOutput item))
     :else {:type :unknown}))
 
+(defn- input-content->map [^ResponseInputContent content]
+  (let [m (impl/sdk-object->clj content)]
+    (cond-> m
+      (string? (:type m)) (update :type impl/->keyword)
+      (string? (:execution m)) (update :execution impl/->keyword)
+      (string? (get-in m [:prompt-cache-breakpoint :ttl]))
+      (update-in [:prompt-cache-breakpoint :ttl] impl/->keyword))))
+
 (defn- input-message-item->map [^ResponseInputMessageItem m]
-  (cond-> {:type :message
-           :role (impl/->keyword (.asString (.roleOrThrow m)))
-           :id (impl/opt-get (.id m))}
-    (.isPresent (.status m)) (assoc :status (impl/->keyword (.asString ^com.openai.models.responses.ResponseInputMessageItem$Status (.get (.status m)))))))
+  (let [content (impl/opt-get (.content m))]
+    (cond-> {:type :message
+             :role (impl/->keyword (.asString (.roleOrThrow m)))
+             :id (impl/opt-get (.id m))}
+      (.isPresent (.status m))
+      (assoc :status (impl/->keyword (.asString ^com.openai.models.responses.ResponseInputMessageItem$Status (.get (.status m)))))
+      (some #(.isInputVideoReference ^ResponseInputContent %) content)
+      (assoc :content (mapv input-content->map content)))))
 
 (defn- function-call-output->clj
   "A stored function-call-output carries a union: a plain string or a list of
