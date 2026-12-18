@@ -16,6 +16,7 @@
                                                     SessionCreateParams$AccessPrograms$Cyber
                                                     SessionCreateParams$Agent
                                                     SessionCreateParams$Agent$Builder
+                                                    SessionCreateParams$Agent$DefaultEnvironment
                                                     SessionCreateParams$Agent$ServiceTier
                                                     SessionCreateParams$Input
                                                     SessionCreateParams$Metadata
@@ -69,7 +70,7 @@
   (.convert (json-value x) target))
 
 (defn- normalize-map [x]
-  (let [enum-keys #{"cyber" "object" "role" "review" "status" "type" "verdict"}]
+  (let [enum-keys #{"access" "container-size" "cyber" "object" "role" "review" "status" "type" "verdict"}]
     (walk/postwalk
      (fn [v]
        (if (map? v)
@@ -94,8 +95,12 @@
 (defn- ->environment ^EnvironmentParam [environment]
   (sdk-value environment EnvironmentParam))
 
+(defn- ->agent-default-environment ^SessionCreateParams$Agent$DefaultEnvironment
+  [environment]
+  (sdk-value environment SessionCreateParams$Agent$DefaultEnvironment))
+
 (defn- ->agent ^SessionCreateParams$Agent
-  [{:keys [instructions model service-tier] :as agent}]
+  [{:keys [instructions model service-tier default-environment] :as agent}]
   (let [^SessionCreateParams$Agent$Builder b
         (SessionCreateParams$Agent/builder)]
     (when instructions (.instructions b ^String instructions))
@@ -104,7 +109,9 @@
     (when service-tier
       (.serviceTier b (SessionCreateParams$Agent$ServiceTier/of
                        (impl/enum-name service-tier))))
-    (doseq [[k v] (dissoc agent :instructions :model :service-tier)]
+    (when default-environment
+      (.defaultEnvironment b (->agent-default-environment default-environment)))
+    (doseq [[k v] (dissoc agent :instructions :model :service-tier :default-environment)]
       (.putAdditionalProperty b (wire-name k) (json-value v)))
     (.build b)))
 
@@ -164,10 +171,8 @@
 
 (defn- ->session-create-params ^SessionCreateParams
   [{:keys [environment agent agent-id events expires-after input metadata review spend-control vault-ids prompt-cache-options stream-options access-programs] :as req}]
-  (when-not environment (impl/missing-key! :environment))
-  (when-not (or agent-id agent) (impl/missing-key! :agent-id-or-agent))
   (let [b (SessionCreateParams/builder)]
-    (.environment b (->environment environment))
+    (when environment (.environment b (->environment environment)))
     (when agent (.agent b (->agent agent)))
     (when agent-id (.agentId b ^String agent-id))
     (when events
@@ -241,7 +246,9 @@
   ^clojure.lang.IPersistentMap [^OpenAIClient client req]
   (impl/with-api-errors
     (let [^SessionService service (sessions-service client)
-          ^AgentSession response (.create service (->session-create-params req))]
+          ^AgentSession response (if (seq req)
+                                   (.create service (->session-create-params req))
+                                   (.create service))]
       (sdk-object->map response))))
 
 (defn session-create-streaming
@@ -251,7 +258,9 @@
   ^StreamResponse [^OpenAIClient client req]
   (impl/with-api-errors
     (let [^SessionService service (sessions-service client)]
-      (.createStreaming service (->session-create-params req)))))
+      (if (seq req)
+        (.createStreaming service (->session-create-params req))
+        (.createStreaming service)))))
 
 (defn session-retrieve
   "Retrieve an Agent session by ID as a normalized Clojure map."

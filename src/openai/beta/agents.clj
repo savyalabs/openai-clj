@@ -9,6 +9,7 @@
            (com.openai.models.beta.agents Agent
                                                   AgentCreateParams
                                                   AgentCreateParams$Builder
+                                                  AgentCreateParams$DefaultEnvironment
                                                   AgentDeleteParams
                                                   AgentDeleteParams$Builder
                                                   AgentDeleted
@@ -18,7 +19,8 @@
                                                   AgentRetrieveParams
                                                   AgentRetrieveParams$Builder
                                                   AgentUpdateParams
-                                                  AgentUpdateParams$Builder)
+                                                  AgentUpdateParams$Builder
+                                                  AgentUpdateParams$DefaultEnvironment)
            (com.openai.services.blocking BetaService)
            (com.openai.services.blocking.beta AgentService)))
 
@@ -50,15 +52,34 @@
     (.putAdditionalBodyProperty builder (wire-name k) (json-value v)))
   builder)
 
+(defn- ->agent-create-default-environment ^AgentCreateParams$DefaultEnvironment
+  [environment]
+  (.convert (json-value environment) AgentCreateParams$DefaultEnvironment))
+
 (defn- ->agent-create-params ^AgentCreateParams
   [^clojure.lang.IPersistentMap req]
-  (let [{:keys [model]} req]
+  (let [{:keys [model default-environment]} req]
     (when-not model (impl/missing-key! :model))
     (let [^String model-name (if (keyword? model) (name model) model)
           ^AgentCreateParams$Builder b (AgentCreateParams/builder)]
       (.model b model-name)
-      (put-agent-create-properties! b (dissoc req :model))
+      (when default-environment
+        (.defaultEnvironment b (->agent-create-default-environment default-environment)))
+      (put-agent-create-properties! b (dissoc req :model :default-environment))
       (.build b))))
+
+(defn- normalize-default-environment [environment]
+  (walk/postwalk
+   (fn [value]
+     (if (map? value)
+       (into {}
+             (map (fn [[k v]]
+                    [k (if (and (#{:type :container-size :access} k) (string? v))
+                         (impl/->keyword v)
+                         v)]))
+             value)
+       value))
+   environment))
 
 (defn- agent->map ^clojure.lang.IPersistentMap [^Agent agent]
   (walk/postwalk
@@ -66,7 +87,10 @@
      (if (map? value)
        (into {} (remove (comp nil? val)) value)
        value))
-   (impl/sdk-object->clj agent)))
+   (let [m (impl/sdk-object->clj agent)]
+     (cond-> m
+       (:default-environment m)
+       (clojure.core/update :default-environment normalize-default-environment)))))
 
 (defn create
   "Create an agent from a kebab-case request map."
@@ -98,12 +122,18 @@
     (.putAdditionalBodyProperty builder (wire-name k) (json-value v)))
   builder)
 
+(defn- ->agent-update-default-environment ^AgentUpdateParams$DefaultEnvironment
+  [environment]
+  (.convert (json-value environment) AgentUpdateParams$DefaultEnvironment))
+
 (defn- ->agent-update-params ^AgentUpdateParams
   [^String agent-id ^clojure.lang.IPersistentMap req]
   (when-not agent-id (impl/missing-key! :agent-id))
   (let [^AgentUpdateParams$Builder b (AgentUpdateParams/builder)]
     (.agentId b agent-id)
-    (put-agent-update-properties! b req)
+    (when-let [environment (:default-environment req)]
+      (.defaultEnvironment b (->agent-update-default-environment environment)))
+    (put-agent-update-properties! b (dissoc req :default-environment))
     (.build b)))
 
 (defn update

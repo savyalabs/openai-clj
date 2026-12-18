@@ -1079,6 +1079,24 @@
           fco (.asFunctionCallOutput (first (.asResponse (opt (.input p)))))]
       (is (= "{\"forecast\":\"sunny\"}" (.asString (opt (.output fco))))))))
 
+(deftest translates-audio-tool-output-inputs
+  (let [audio {:type :input-audio
+               :file-id "file_audio"
+               :format {:type "wav" :sample-rate 24000}
+               :prompt-cache-breakpoint {:ttl :12h}}
+        p (params {:model "gpt-5.2"
+                   :input [{:type :function-call-output :call-id "call_function" :output [audio]}
+                           {:type :custom-tool-call-output :call-id "call_custom" :output [audio]}]})
+        items (.asResponse (opt (.input p)))
+        function-part (-> items first .asFunctionCallOutput .output opt .asResponseFunctionCallOutputItemList first)
+        custom-part (-> items second .asCustomToolCallOutput .output opt .asContentList first)]
+    (doseq [part [function-part custom-part]]
+      (is (.isInputAudio part))
+      (is (= "file_audio" (-> part .asInputAudio .fileId opt)))
+      (is (= "wav" (-> part .asInputAudio .format opt .type opt)))
+      (is (= 24000 (-> part .asInputAudio .format opt .sampleRate opt)))
+      (is (= "12h" (-> part .asInputAudio .promptCacheBreakpoint opt .ttl opt .asString))))))
+
 (deftest maps-function-call-output-input-item
   (testing "optional name and namespace are read when present"
     (let [item (ResponseItem/ofFunctionCallOutput
@@ -1141,6 +1159,24 @@
           out (:output (response-item->map item))]
       (is (not (string? out)))
       (is (= "sunny" (-> out first :text))))))
+
+(deftest maps-sdk-deserialized-audio-tool-output
+  (let [item (impl/sdk-input-object
+              {:type :function-call-output
+               :id "item_audio"
+               :call-id "call_audio"
+               :status :completed
+               :output [{:type :input-audio
+                         :file-id "file_audio"
+                         :format {:type "wav" :sample-rate 24000}
+                         :prompt-cache-breakpoint {:ttl :12h}}]}
+              ResponseOutputItem)
+        mapped (-> (output-item->map item) :output first)]
+    (is (= {:type :input-audio
+            :file-id "file_audio"
+            :format {:type :wav :sample-rate 24000}
+            :prompt-cache-breakpoint {:ttl :12h}}
+           mapped))))
 
 (deftest translates-agent-tool-output-inputs
   (let [p (params {:model "gpt-5.2"

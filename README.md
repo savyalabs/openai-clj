@@ -17,25 +17,25 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.7.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.8.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.7.0"]
+[net.clojars.savya/openai-clj "1.8.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.7.0](https://github.com/openai/openai-java/releases/tag/v5.7.0).
+Tracks [`com.openai/openai-java` 5.8.0](https://github.com/openai/openai-java/releases/tag/v5.8.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
 minor version, and fixes bump the patch version. The library version is
 independent of the openai-java version.
 
-This release adds organization webhook management.
+This release adds saved beta Agent environments and audio tool results in Responses.
 
 ### Upgrading to 1.0.0
 
@@ -349,7 +349,9 @@ turns against an agent, subagents spawned within a session, sandboxed
                             :target {:type :existing-session :session-id "sess_..."}})
 (automations/invocation-list client "auto_...")
 
-;; Sessions: create (optionally streaming), retrieve, update, delete, list
+;; Sessions: create (optionally streaming), retrieve, update, delete, list.
+;; An empty map uses a saved agent environment; inline agents may set
+;; :default-environment with :type :openai-hosted and its environment options.
 (sessions/session-create client {:agent-id "agent_..."
                                  :expires-after {:minutes 15 :anchor :last-active-at}
                                  :prompt-cache-options {:ttl :30m}

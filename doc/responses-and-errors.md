@@ -34,7 +34,9 @@ and an optional `:prompt-cache-breakpoint` such as `{:ttl :12h}`. Beta
 Responses additionally accepts persistent reasoning with
 `:reasoning {:experimental {:persistent {:deadline :24h}}}`, `:clock` and
 `:video-read` tools, and user-message content parts for `:input-audio` and
-`:input-video`. Audio parts accept `:audio-url`, `:file-id`, or `:data`. Beta
+`:input-video`. Audio parts accept `:audio-url`, `:file-id`, or `:data`.
+Function and custom tool outputs in stable and beta Responses also accept
+vectors of `:input-audio` parts. Beta
 response maps expose clock, video-read,
 reasoning-deadline, and current-time reminder items as kebab-case maps with
 keyword enum values.

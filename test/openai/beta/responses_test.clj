@@ -382,6 +382,43 @@
     (is (true? (impl/opt-get (.approve approval))))
     (is (= "trusted" (impl/opt-get (.reason approval))))))
 
+(deftest translates-beta-audio-tool-output-inputs
+  (let [audio {:type :input-audio
+               :file-id "file_audio"
+               :format {:type "wav" :sample-rate 24000}
+               :prompt-cache-breakpoint {:ttl :12h}}
+        p (#'responses/->params
+           {:model "gpt-beta"
+            :input [{:type :function-call-output :call-id "call_function" :output [audio]}
+                    {:type :custom-tool-call-output :call-id "call_custom" :output [audio]}]})
+        items (.asBetaResponse (impl/opt-get (.input p)))
+        function-part (-> items first .asFunctionCallOutput .output impl/opt-get .asBetaResponseFunctionCallOutputItemList first)
+        custom-part (-> items second .asCustomToolCallOutput .output impl/opt-get .asContentList first)]
+    (doseq [part [function-part custom-part]]
+      (is (.isInputAudio part))
+      (is (= "file_audio" (-> part .asInputAudio .fileId impl/opt-get)))
+      (is (= "wav" (-> part .asInputAudio .format impl/opt-get .type impl/opt-get)))
+      (is (= 24000 (-> part .asInputAudio .format impl/opt-get .sampleRate impl/opt-get)))
+      (is (= "12h" (-> part .asInputAudio .promptCacheBreakpoint impl/opt-get .ttl impl/opt-get .asString))))))
+
+(deftest maps-beta-sdk-deserialized-audio-tool-output
+  (let [item (impl/sdk-input-object
+              {:type :function-call-output
+               :id "item_audio"
+               :call-id "call_audio"
+               :status :completed
+               :output [{:type :input-audio
+                         :file-id "file_audio"
+                         :format {:type "wav" :sample-rate 24000}
+                         :prompt-cache-breakpoint {:ttl :12h}}]}
+              com.openai.models.beta.responses.BetaResponseOutputItem)
+        mapped (-> (beta-response [item]) (#'responses/beta-response->map) :output first :output first)]
+    (is (= {:type :input-audio
+            :file-id "file_audio"
+            :format {:type :wav :sample-rate 24000}
+            :prompt-cache-breakpoint {:ttl :12h}}
+           mapped))))
+
 (deftest builds-beta-tool-search-output-new-tool-variants
   (let [item (#'responses/->input-item
               {:type :tool-search-output
