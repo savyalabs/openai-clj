@@ -176,6 +176,46 @@
     (is (= {:time_awareness true}
            (json-value->clj (get (._additionalBodyProperties p) "experimental"))))))
 
+(deftest agent-saved-environment-reaches-typed-create-and-update-params
+  (let [environment {:type :openai-hosted
+                     :container-size :medium
+                     :desktop {:enabled true}
+                     :network {:access :restricted
+                               :allowed-domains ["example.test"]}
+                     :packages {:npm ["playwright"] :python ["pytest"] :system ["git"]}
+                     :env [{:key "API_MODE" :value "test"}]}
+        ^AgentCreateParams create ((resolve-agents-var '->agent-create-params)
+                                   {:model "gpt-5" :default-environment environment})
+        update ((resolve-agents-var '->agent-update-params)
+                "agent_123" {:default-environment environment})]
+    (is (.isOpenAIHosted (openai.impl/opt-get (.defaultEnvironment create))))
+    (is (.isOpenAIHosted (openai.impl/opt-get (.defaultEnvironment update))))
+    (is (nil? (get (._additionalBodyProperties create) "default_environment")))
+    (is (nil? (get (._additionalBodyProperties update) "default_environment")))))
+
+(deftest agent-saved-environment-is-normalized-in-response-maps
+  (let [agent (openai.impl/sdk-input-object
+               {:id "agent_123"
+                :created-at 1
+                :metadata {}
+                :model "gpt-5"
+                :object "agent"
+                :tools []
+                :updated-at 2
+                :default-environment {:type "openai_hosted"
+                                      :container-size "medium"
+                                      :network {:access "restricted"
+                                                :allowed-domains ["example.test"]}
+                                      :packages {:npm ["playwright"]}
+                                      :env [{:key "MODE" :value "test"}]}}
+               Agent)]
+    (is (= {:type :openai-hosted
+            :container-size :medium
+            :network {:access :restricted :allowed-domains ["example.test"]}
+            :packages {:npm ["playwright"]}
+            :env [{:key "MODE" :value "test"}]}
+           (:default-environment ((resolve-agents-var 'agent->map) agent))))))
+
 (deftest retrieves-agent-and-normalizes-response
   (let [build-params (resolve-agents-var '->agent-retrieve-params)
         retrieve-agent (resolve-agents-var 'retrieve)]

@@ -123,12 +123,21 @@
     (throw (ex-info (str "Unknown content type " type)
                     {:openai/error :unknown-content-type :type type}))))
 
+(defn- audio-tool-output? [output]
+  (and (sequential? output)
+       (some #(= :input-audio (keyword (:type %))) output)))
+
 (defn- ->function-call-output ^BetaResponseInputItem
   [{:keys [call-id output name namespace]}]
   (when-not call-id (impl/missing-key! :call-id))
   (let [b (com.openai.models.beta.responses.BetaResponseInputItem$FunctionCallOutput/builder)]
     (.callId b ^String call-id)
-    (.output b ^String (impl/encode-output output))
+    (if (audio-tool-output? output)
+      (.outputOfBetaResponseFunctionCallOutputItemList
+       b ^java.util.List
+       (mapv #(impl/sdk-input-object % com.openai.models.beta.responses.BetaResponseFunctionCallOutputItem)
+             output))
+      (.output b ^String (impl/encode-output output)))
     (when name (.name b ^String name))
     (when namespace (.namespace b ^String namespace))
     (BetaResponseInputItem/ofFunctionCallOutput (.build b))))
@@ -196,7 +205,13 @@
   (when-not (some? output) (impl/missing-key! :output))
   (let [b (com.openai.models.beta.responses.BetaResponseCustomToolCallOutput/builder)]
     (.callId b ^String call-id)
-    (.output b ^String (impl/encode-output output))
+    (if (audio-tool-output? output)
+      (.outputOfContentList
+       b ^java.util.List
+       (mapv #(impl/sdk-input-object
+               % com.openai.models.beta.responses.BetaResponseCustomToolCallOutput$Output$BetaFunctionAndCustomToolCallOutput)
+             output))
+      (.output b ^String (impl/encode-output output)))
     (when id (.id b ^String id))
     (BetaResponseInputItem/ofCustomToolCallOutput (.build b))))
 

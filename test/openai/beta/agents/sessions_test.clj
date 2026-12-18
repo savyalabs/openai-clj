@@ -17,12 +17,33 @@
     (catch Throwable e
       (ex-data e))))
 
-(deftest validates-session-create-required-fields
-  (doseq [[request key]
-          [[{} :environment]
-           [{:environment {:id "env_123"}} :agent-id-or-agent]]]
-    (is (= {:openai/error :missing-key :key key}
-           (error-data #(#'sessions/->session-create-params request))))))
+(deftest session-create-accepts-empty-and-saved-agent-environment-params
+  (let [response (impl/sdk-input-object
+                  {:id "sess_empty" :created-at 1 :last-active-at 2
+                   :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                   :metadata {} :object "agent_session" :status "idle"}
+                  com.openai.models.beta.agents.AgentSession)
+        service (proxy [com.openai.services.blocking.beta.agents.SessionService] []
+                  (create [] response))
+        agents (proxy [com.openai.services.blocking.beta.AgentService] []
+                 (sessions [] service))
+        beta (proxy [com.openai.services.blocking.BetaService] []
+               (agents [] agents))
+        client (proxy [com.openai.client.OpenAIClient] []
+                 (beta [] beta))
+        empty (#'sessions/->session-create-params {})
+        params (#'sessions/->session-create-params
+                {:agent {:model "gpt-5"
+                         :default-environment
+                         {:type :openai-hosted
+                          :container-size :small
+                          :network {:access :enabled}
+                          :env [{:key "MODE" :value "test"}]}}})]
+    (is (empty? (._additionalBodyProperties empty)))
+    (is (.isOpenAIHosted
+         (openai.impl/opt-get (-> params .agent .get .defaultEnvironment))))
+    (is (nil? (get (._additionalBodyProperties params) "agent")))
+    (is (= "sess_empty" (:id (sessions/session-create client {}))))))
 
 (deftest session-create-accepts-prewarmed-environment-id
   (let [params (#'sessions/->session-create-params
@@ -220,3 +241,18 @@
                  com.openai.models.beta.agents.AgentSession)]
     (is (= {:cyber :daybreak-blue}
            (:access-programs (#'sessions/sdk-object->map session))))))
+
+(deftest session-output-includes-saved-agent-environment
+  (let [session (impl/sdk-input-object
+                 {:id "sess_123" :created-at 1 :last-active-at 2
+                  :environment {:id "env_123" :status "ready" :type "openai_hosted"}
+                  :metadata {} :object "agent_session" :status "idle"
+                  :agent {:id "agent_123"
+                          :default-environment {:type "openai_hosted"
+                                                :container-size "small"
+                                                :network {:access "enabled"}}}}
+                 com.openai.models.beta.agents.AgentSession)]
+    (is (= {:type :openai-hosted
+            :container-size :small
+            :network {:access :enabled}}
+           (get-in (#'sessions/sdk-object->map session) [:agent :default-environment])))))

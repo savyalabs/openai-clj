@@ -43,6 +43,19 @@ label the output, for example when you route tools from more than one source:
  :output {:temperature_f 72 :conditions "sunny"}}
 ```
 
+Function and custom tool outputs may instead be vectors of content parts. Audio
+parts use `:type :input-audio` and accept `:file-id` or `:audio-url`, plus an
+optional `:format` and `:prompt-cache-breakpoint`:
+
+```clojure
+{:type :function-call-output
+ :call-id (:call-id call)
+ :output [{:type :input-audio
+           :file-id "file_..."
+           :format {:type "wav" :sample-rate 24000}
+           :prompt-cache-breakpoint {:ttl :12h}}]}
+```
+
 ### Built-In Tools
 
 ```clojure

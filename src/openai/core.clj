@@ -481,13 +481,22 @@
 (defn- ->role ^EasyInputMessage$Role [role]
   (EasyInputMessage$Role/of (name role)))
 
+(defn- audio-tool-output? [output]
+  (and (sequential? output)
+       (some #(= :input-audio (keyword (:type %))) output)))
+
 (defn- ->function-call-output ^ResponseInputItem
   [{:keys [call-id output name namespace]}]
   (let [^ResponseInputItem$FunctionCallOutput$Builder b
         (ResponseInputItem$FunctionCallOutput/builder)]
     (when-not call-id (impl/missing-key! :call-id))
     (.callId b ^String call-id)
-    (.output b ^String (impl/encode-output output))
+    (if (audio-tool-output? output)
+      (.outputOfResponseFunctionCallOutputItemList
+       b ^java.util.List
+       (mapv #(impl/sdk-input-object % com.openai.models.responses.ResponseFunctionCallOutputItem)
+             output))
+      (.output b ^String (impl/encode-output output)))
     (when name (.name b ^String name))
     (when namespace (.namespace b ^String namespace))
     (ResponseInputItem/ofFunctionCallOutput (.build b))))
@@ -554,7 +563,13 @@
   (when-not (some? output) (impl/missing-key! :output))
   (let [b (com.openai.models.responses.ResponseCustomToolCallOutput/builder)]
     (.callId b ^String call-id)
-    (.output b ^String (impl/encode-output output))
+    (if (audio-tool-output? output)
+      (.outputOfContentList
+       b ^java.util.List
+       (mapv #(impl/sdk-input-object
+               % com.openai.models.responses.ResponseCustomToolCallOutput$Output$FunctionAndCustomToolCallOutput)
+             output))
+      (.output b ^String (impl/encode-output output)))
     (when id (.id b ^String id))
     (ResponseInputItem/ofCustomToolCallOutput (.build b))))
 
@@ -1204,7 +1219,7 @@
    :id (impl/opt-get (.id m))
    :content (mapv content->map (impl/opt-get (.content m)))})
 
-(declare sdk-output->map)
+(declare sdk-output->map function-call-output->clj custom-tool-call-output->clj)
 
 (defn- function-call->map [^ResponseFunctionToolCall f]
   (assoc (sdk-output->map :function-call f)
@@ -1271,7 +1286,9 @@
     (.isCustomToolCall item) (custom-tool-call->map (.asCustomToolCall item))
     (.isLocalShellCall item) (local-shell-call->map (.asLocalShellCall item))
     (.isComputerCall item) (computer-call->map (.asComputerCall item))
-    (.isFunctionCallOutput item) (sdk-output->map :function-call-output (.asFunctionCallOutput item))
+    (.isFunctionCallOutput item) (let [c (.asFunctionCallOutput item)]
+                                   (assoc (sdk-output->map :function-call-output c)
+                                          :output (function-call-output->clj (impl/opt-get (.output c)))))
     (.isComputerCallOutput item) (sdk-output->map :computer-call-output (.asComputerCallOutput item))
     (.isProgram item) (sdk-output->map :program (.asProgram item))
     (.isProgramOutput item) (sdk-output->map :program-output (.asProgramOutput item))
@@ -1285,7 +1302,9 @@
     (.isApplyPatchCall item) (sdk-output->map :apply-patch-call (.asApplyPatchCall item))
     (.isApplyPatchCallOutput item) (sdk-output->map :apply-patch-call-output (.asApplyPatchCallOutput item))
     (.isMcpApprovalResponse item) (sdk-output->map :mcp-approval-response (.asMcpApprovalResponse item))
-    (.isCustomToolCallOutput item) (sdk-output->map :custom-tool-call-output (.asCustomToolCallOutput item))
+    (.isCustomToolCallOutput item) (let [c (.asCustomToolCallOutput item)]
+                                     (assoc (sdk-output->map :custom-tool-call-output c)
+                                            :output (custom-tool-call-output->clj (impl/opt-get (.output c)))))
     :else {:type :unknown}))
 
 (defn- input-content->map [^ResponseInputContent content]
@@ -1306,6 +1325,19 @@
       (some #(.isInputVideoReference ^ResponseInputContent %) content)
       (assoc :content (mapv input-content->map content)))))
 
+(defn- normalize-tool-output-part [part]
+  (walk/postwalk
+   (fn [value]
+     (if (map? value)
+       (into {}
+             (map (fn [[k v]]
+                    [k (if (and (#{:type :status :ttl} k) (string? v))
+                         (impl/->keyword v)
+                         v)]))
+             value)
+       value))
+   part))
+
 (defn- function-call-output->clj
   "A stored function-call-output carries a union: a plain string or a list of
   content parts. Unwrap the string so the value round-trips into a request.
@@ -1313,7 +1345,13 @@
   [^com.openai.models.responses.ResponseFunctionToolCallOutputItem$Output o]
   (if (.isString o)
     (.asString o)
-    (impl/sdk-object->clj o)))
+    (mapv normalize-tool-output-part (impl/sdk-object->clj o))))
+
+(defn- custom-tool-call-output->clj
+  [^com.openai.models.responses.ResponseCustomToolCallOutput$Output o]
+  (if (.isString o)
+    (.asString o)
+    (mapv normalize-tool-output-part (impl/sdk-object->clj o))))
 
 (defn- response-item->map [^ResponseItem item]
   (cond

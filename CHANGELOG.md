@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-17
+
+### Added
+
+- Support saved beta Agent environments on agent create and update, inline session agents, and agent and session maps.
+- Support audio parts in stable and beta Responses function and custom tool outputs.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.8.0.
+- Beta `session-create` no longer requires `:environment` or `:agent-id`/`:agent`; openai-java 5.8.0 allows an
+  empty create so a saved agent environment can supply them.
+
 ## [1.7.0] - 2026-12-16
 
 ### Added
