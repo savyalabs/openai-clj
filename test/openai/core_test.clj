@@ -2029,6 +2029,28 @@
                (.sequenceNumber 10)
                (.build)))))))
 
+(deftest maps-stream-configuration-update-output-item-events-to-clojure
+  (let [tools {:type :replace-tool
+               :replace [{:definition {:type :function :name "weather"}}]}
+        item (ResponseOutputItem/ofConfigurationUpdate
+              (-> (com.openai.models.responses.ResponseConfigurationUpdateItem/builder)
+                  (.id "cfg_event")
+                  (.tools (#'openai/->tool-update tools))
+                  (.build)))
+        expected {:type :configuration-update
+                  :id "cfg_event"
+                  :tools tools}]
+    (is (= expected
+           (:item (event->map
+                   (ResponseStreamEvent/ofOutputItemAdded
+                    (-> (ResponseOutputItemAddedEvent/builder)
+                        (.item item) (.outputIndex 3) (.sequenceNumber 11) (.build))))))
+    (is (= expected
+           (:item (event->map
+                   (ResponseStreamEvent/ofOutputItemDone
+                    (-> (ResponseOutputItemDoneEvent/builder)
+                        (.item item) (.outputIndex 3) (.sequenceNumber 12) (.build))))))))))
+
 (deftest maps-stream-lifecycle-events-to-clojure
   (is (= {:type :created}
          (event->map
@@ -2898,6 +2920,36 @@
            mapped))
     (is (.isConfigurationUpdate rebuilt))
     (is (.isText (-> rebuilt .asConfigurationUpdate .text impl/opt-get .format impl/opt-get)))))
+
+(deftest response-configuration-update-tools-round-trip
+  (let [item-map {:type :configuration-update
+                  :id "cfg_tools"
+                  :tools {:type :replace-tool
+                          :replace [{:definition {:type :function
+                                                  :name "weather"
+                                                  :parameters {:type :object}}}
+                                    {:reference {:type :web-search}}]}}
+        item (impl/sdk-input-object item-map ResponseItem)
+        mapped (response-item->map item)
+        rebuilt (openai/response-input-item mapped)
+        update (-> rebuilt .asConfigurationUpdate .tools impl/opt-get)]
+    (is (= item-map mapped))
+    (is (.isReplace update))
+    (is (= "weather" (-> update .asReplace .replaceOrThrow first .asDefinition
+                           .definitionOrThrow .asFunction .nameOrThrow)))
+    (is (.isHosted (-> update .asReplace .replaceOrThrow second .asReference
+                       .referenceOrThrow))))
+  (let [item (openai/response-input-item
+              {:type :configuration-update
+               :tools {:type :incremental-tool
+                       :add [{:definition {:type :custom :name "lint"}}]
+                       :remove [{:type :function :name "weather"}]}})
+        update (-> item .asConfigurationUpdate .tools impl/opt-get)]
+    (is (.isIncremental update))
+    (is (= "lint" (-> update .asIncremental .addOrThrow first .asDefinition
+                        .definitionOrThrow .asCustom .nameOrThrow)))
+    (is (= "weather" (-> update .asIncremental .removeOrThrow first .asFunction
+                           .nameOrThrow)))))
 
 (deftest response-tool-usage-converts
   (let [tool-usage (-> (Response$ToolUsage/builder)

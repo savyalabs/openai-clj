@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-18
+
+### Added
+
+- Support replace and incremental tool updates in stable and beta Responses configuration-update items.
+- Support Live session speech eagerness and Responses delegation input-audio inclusion.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.10.0.
+
 ## [1.8.0] - 2026-12-17
 
 ### Added

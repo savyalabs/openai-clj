@@ -11,15 +11,22 @@
                                    MediaSessionConfig
                                    MediaSessionConfig$Builder
                                    MediaSessionConfig$Delegation
+                                   MediaSessionConfig$Delegation$Responses
+                                   MediaSessionConfig$Delegation$Responses$Builder
                                    MediaSessionConfig$Model
                                    MediaSessionConfig$WakePolicy
                                    MediaSessionConfig$WakePolicy$Builder
                                    MediaSessionForkConfig
-                                   MediaSessionForkConfig$Builder)
+                                   MediaSessionForkConfig$Builder
+                                   ResponsesDelegationConfig
+                                   SpeechEagerness)
            (com.openai.models.live LiveCreateParams$Transport)
            (com.openai.models.live.sessions SessionAcceptParams
                                              SessionAcceptParams$Session
                                              SessionAcceptParams$Session$Builder
+                                             SessionAcceptParams$Session$Delegation
+                                             SessionAcceptParams$Session$Delegation$Responses
+                                             SessionAcceptParams$Session$Delegation$Responses$Builder
                                              SessionAcceptParams$Session$Model
                                              SessionHangupParams
                                              SessionReferParams
@@ -59,8 +66,30 @@
     (.putAdditionalProperty builder (wire-name k) (json-value v)))
   builder)
 
-(defn- ->delegation ^MediaSessionConfig$Delegation [m]
-  (impl/sdk-input-object m MediaSessionConfig$Delegation))
+(defn- ->delegation ^MediaSessionConfig$Delegation [{:keys [type responses acknowledgement-delay-ms] :as m}]
+  (if (= :responses (keyword type))
+    (let [^MediaSessionConfig$Delegation$Responses$Builder b
+          (MediaSessionConfig$Delegation$Responses/builder)
+          ^ResponsesDelegationConfig config
+          (impl/sdk-input-object responses ResponsesDelegationConfig)]
+      (.type b (JsonValue/from "responses"))
+      (.responses b config)
+      (when acknowledgement-delay-ms (.acknowledgementDelayMs b (long acknowledgement-delay-ms)))
+      (MediaSessionConfig$Delegation/ofResponses (.build b)))
+    (impl/sdk-input-object m MediaSessionConfig$Delegation)))
+
+(defn- ->accept-delegation ^SessionAcceptParams$Session$Delegation
+  [{:keys [type responses acknowledgement-delay-ms] :as m}]
+  (if (= :responses (keyword type))
+    (let [^SessionAcceptParams$Session$Delegation$Responses$Builder b
+          (SessionAcceptParams$Session$Delegation$Responses/builder)
+          ^ResponsesDelegationConfig config
+          (impl/sdk-input-object responses ResponsesDelegationConfig)]
+      (.type b (JsonValue/from "responses"))
+      (.responses b config)
+      (when acknowledgement-delay-ms (.acknowledgementDelayMs b (long acknowledgement-delay-ms)))
+      (SessionAcceptParams$Session$Delegation/ofResponses (.build b)))
+    (impl/sdk-input-object m SessionAcceptParams$Session$Delegation)))
 
 (defn- ->wake-policy ^MediaSessionConfig$WakePolicy [{:keys [vad-threshold]}]
   (let [^MediaSessionConfig$WakePolicy$Builder b (MediaSessionConfig$WakePolicy/builder)]
@@ -69,7 +98,7 @@
 
 (defn- ->media-session ^MediaSessionConfig [session]
   (when-not session (impl/missing-key! :session))
-  (let [{:keys [model delegation idle-timeout-s safety-identifier wake-policy]} session]
+  (let [{:keys [model delegation idle-timeout-s safety-identifier speech-eagerness wake-policy]} session]
     (when-not model (impl/missing-key! :model))
     (let [^MediaSessionConfig$Builder b (MediaSessionConfig/builder)]
       (.model b (MediaSessionConfig$Model/of (if (keyword? model)
@@ -78,9 +107,11 @@
       (when delegation (.delegation b (->delegation delegation)))
       (when idle-timeout-s (.idleTimeoutS b (long idle-timeout-s)))
       (when safety-identifier (.safetyIdentifier b ^String safety-identifier))
+      (when speech-eagerness
+        (.speechEagerness b (SpeechEagerness/of (impl/enum-name speech-eagerness))))
       (when wake-policy (.wakePolicy b (->wake-policy wake-policy)))
       (put-media-session-properties! b (dissoc session :model :delegation :idle-timeout-s
-                                               :safety-identifier :wake-policy))
+                                               :safety-identifier :speech-eagerness :wake-policy))
       (.build b))))
 
 (defn- ->live-transport ^LiveCreateParams$Transport [transport]
@@ -110,14 +141,17 @@
 
 (defn- ->accept-session ^SessionAcceptParams$Session [session]
   (when-not session (impl/missing-key! :session))
-  (let [{:keys [model safety-identifier]} session]
+  (let [{:keys [model safety-identifier speech-eagerness delegation]} session]
     (when-not model (impl/missing-key! :model))
     (let [^SessionAcceptParams$Session$Builder b
           (SessionAcceptParams$Session/builder)]
       (.model b (SessionAcceptParams$Session$Model/of
                  (if (keyword? model) (name model) model)))
+      (when delegation (.delegation b (->accept-delegation delegation)))
       (when safety-identifier (.safetyIdentifier b ^String safety-identifier))
-      (doseq [[k v] (dissoc session :model :safety-identifier)]
+      (when speech-eagerness
+        (.speechEagerness b (SpeechEagerness/of (impl/enum-name speech-eagerness))))
+      (doseq [[k v] (dissoc session :model :delegation :safety-identifier :speech-eagerness)]
         (.putAdditionalProperty b (wire-name k) (json-value v)))
       (.build b))))
 

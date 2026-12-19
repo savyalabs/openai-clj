@@ -24,6 +24,8 @@ currently normalized with explicit types:
 `:custom-tool-call`, `:local-shell-call`, `:computer-call`, and `:unknown`.
 Configuration-update items use `:type :configuration-update` and include their
 `:id`; when reported, reasoning is mapped as `{:reasoning {:effort <keyword>}}`.
+They also accept and return `:tools` updates with `:type :replace-tool` or
+`:incremental-tool`; tool definitions and references remain kebab-case maps.
 Web-search calls include `:results` when returned. Each result is a kebab-case
 map with `:type :text` (`:snippet`, `:title`, `:url`) or `:type :image`
 (`:caption`, image/source/thumbnail URLs, and image/thumbnail dimensions).
