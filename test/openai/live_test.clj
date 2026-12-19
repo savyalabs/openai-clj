@@ -186,6 +186,25 @@
     (is (= "user_1" (.get (.safetyIdentifier media))))
     (is (= "user_2" (.get (.safetyIdentifier accept))))))
 
+(deftest live-speech-eagerness-and-input-audio-use-typed-sdk-fields
+  (let [^MediaSessionConfig media
+        (#'live/->media-session {:model :gpt-live-1
+                                 :speech-eagerness :high
+                                 :delegation {:type :responses
+                                              :responses {:model "gpt-5"
+                                                          :include-input-audio true}}})
+        accept (#'live/->accept-session {:model :gpt-live-1
+                                         :speech-eagerness :low
+                                         :delegation {:type :responses
+                                                      :responses {:model "gpt-5"
+                                                                  :include-input-audio true}}})
+        responses (-> media .delegation impl/opt-get .asResponses .responses impl/opt-get)]
+    (is (= "high" (-> media .speechEagerness impl/opt-get .asString)))
+    (is (true? (impl/opt-get (.includeInputAudio responses))))
+    (is (= "low" (-> accept .speechEagerness impl/opt-get .asString)))
+    (is (true? (-> accept .delegation impl/opt-get .asResponses .responses
+                   impl/opt-get .includeInputAudio impl/opt-get)))))
+
 (deftest live-media-session-wake-policy-and-idle-timeout
   (let [^MediaSessionConfig media
         (#'live/->media-session {:model :gpt-live-1

@@ -325,6 +325,48 @@
       (.content b ^java.util.List (mapv ->input-content content)))
     (BetaResponseInputItem/ofMessage (.build b))))
 
+(defn- ->tool-update-entry [entry]
+  (if-let [definition (:definition entry)]
+    (let [^com.openai.models.beta.responses.BetaToolDefinitionEntry$Builder b
+          (com.openai.models.beta.responses.BetaToolDefinitionEntry/builder)]
+      (.definition b ^com.openai.models.beta.responses.BetaToolDefinition
+                   (impl/sdk-input-object definition com.openai.models.beta.responses.BetaToolDefinition))
+      (com.openai.models.beta.responses.BetaToolUpdateEntry/ofDefinition (.build b)))
+    (let [^com.openai.models.beta.responses.BetaToolReferenceEntry$Builder b
+          (com.openai.models.beta.responses.BetaToolReferenceEntry/builder)]
+      (.reference b ^com.openai.models.beta.responses.BetaToolReference
+                  (impl/sdk-input-object (:reference entry) com.openai.models.beta.responses.BetaToolReference))
+      (com.openai.models.beta.responses.BetaToolUpdateEntry/ofReference (.build b)))))
+
+(defn- ->tool-update [tools]
+  (case (keyword (:type tools))
+    :replace-tool
+    (com.openai.models.beta.responses.BetaToolUpdate/ofReplaceTool
+     (-> (com.openai.models.beta.responses.BetaReplaceToolUpdate/builder)
+         (.replace ^java.util.List (mapv ->tool-update-entry (:replace tools)))
+         (.build)))
+    :incremental-tool
+    (com.openai.models.beta.responses.BetaToolUpdate/ofIncrementalTool
+     (let [b (com.openai.models.beta.responses.BetaIncrementalToolUpdate/builder)]
+       (when (:add tools) (.add b ^java.util.List (mapv ->tool-update-entry (:add tools))))
+       (when (:remove tools)
+         (.remove b ^java.util.List
+                  (mapv #(impl/sdk-input-object % com.openai.models.beta.responses.BetaToolReference)
+                        (:remove tools))))
+       (.build b)))
+    (throw (ex-info (str "Unknown beta tool update type " (:type tools))
+                    {:openai/error :unknown-tool-update-type :type (:type tools)}))))
+
+(defn- ->configuration-update ^BetaResponseInputItem [item]
+  (if-not (:tools item)
+    (impl/sdk-input-object item BetaResponseInputItem)
+    (let [^com.openai.models.beta.responses.BetaResponseConfigurationUpdateItemParam config
+          (impl/sdk-input-object (dissoc item :tools)
+                                 com.openai.models.beta.responses.BetaResponseConfigurationUpdateItemParam)
+          ^com.openai.models.beta.responses.BetaResponseConfigurationUpdateItemParam$Builder b (.toBuilder config)]
+      (.tools b ^com.openai.models.beta.responses.BetaToolUpdate (->tool-update (:tools item)))
+      (BetaResponseInputItem/ofConfigurationUpdate (.build b)))))
+
 (defn- ->input-item ^BetaResponseInputItem [{:keys [type] :as item}]
   (case (keyword type)
     :additional-tools (impl/sdk-input-object item BetaResponseInputItem)
@@ -333,7 +375,7 @@
     :code-interpreter-call (impl/sdk-input-object item BetaResponseInputItem)
     :compaction (impl/sdk-input-object item BetaResponseInputItem)
     :compaction-trigger (impl/sdk-input-object item BetaResponseInputItem)
-    :configuration-update (impl/sdk-input-object item BetaResponseInputItem)
+    :configuration-update (->configuration-update item)
     :computer-call (impl/sdk-input-object item BetaResponseInputItem)
     :function-call-output (->function-call-output item)
     :function-call (impl/sdk-input-object item BetaResponseInputItem)
@@ -937,7 +979,8 @@
       (cond-> {:type :configuration-update
                :id (:id item)}
         (:reasoning item) (assoc :reasoning (:reasoning item))
-        (:text item) (assoc :text (:text item)))
+        (:text item) (assoc :text (:text item))
+        (:tools item) (assoc :tools (:tools item)))
       item)))
 
 (defn- normalize-error [error]
@@ -1044,6 +1087,8 @@
       :error (select-keys (assoc m :type type) [:type :message :code])
       :compaction-compacting (cond-> (assoc m :type type :item-id (:item-id m) :output-index (:output-index m) :sequence-number (:sequence-number m))
                                (:agent m) (assoc :agent (:agent m)))
+      (:output-item-added :output-item-done)
+      (update (assoc m :type type) :item normalize-response-item)
       (assoc m :type type))))
 
 (defn- drain-stream ^String [^StreamResponse stream on-event]

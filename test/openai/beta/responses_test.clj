@@ -15,6 +15,8 @@
                                              BetaResponse$ToolUsage$WebSearch
                                              BetaResponseStatus
                                              BetaResponseStreamEvent
+                                             BetaResponseOutputItemAddedEvent
+                                             BetaResponseOutputItemDoneEvent
                                              BetaResponseTextDeltaEvent
                                              BetaResponseUsage
                                              BetaResponseUsage$InputTokensDetails
@@ -776,6 +778,23 @@
     (is (.isConfigurationUpdate rebuilt))
     (is (.isText (impl/opt-get (-> rebuilt .asConfigurationUpdate .text impl/opt-get .format))))))
 
+(deftest beta-response-configuration-update-tools-round-trip
+  (let [item-map {:type :configuration-update
+                  :id "cfg_beta_tools"
+                  :tools {:type :incremental-tool
+                          :add [{:definition {:type :function :name "weather"}}]
+                          :remove [{:type :custom :name "lint"}]}}
+        item (impl/sdk-input-object item-map BetaResponseOutputItem)
+        mapped (#'responses/normalize-response-item (impl/sdk-object->clj item))
+        rebuilt (#'responses/->input-item mapped)
+        update (-> rebuilt .asConfigurationUpdate .tools impl/opt-get)]
+    (is (= item-map mapped))
+    (is (.isIncrementalTool update))
+    (is (= "weather" (-> update .asIncrementalTool .addOrThrow first .asDefinition
+                           .definitionOrThrow .asFunction .nameOrThrow)))
+    (is (= "lint" (-> update .asIncrementalTool .removeOrThrow first .asCustom
+                        .nameOrThrow)))))
+
 (deftest beta-response-tool-usage-converts
   (let [tool-usage (-> (BetaResponse$ToolUsage/builder)
                        (.imageGen (-> (BetaResponse$ToolUsage$ImageGen/builder)
@@ -944,6 +963,22 @@
             :item-id "msg_1"
             :output-index 0}
            (#'responses/event->map event)))))
+
+(deftest maps-beta-stream-configuration-update-output-item-events
+  (let [item-map {:type :configuration-update
+                  :id "cfg_beta_event"
+                  :tools {:type :incremental-tool
+                          :add [{:definition {:type :function :name "weather"}}]}}
+        item (impl/sdk-input-object item-map BetaResponseOutputItem)
+        events [(BetaResponseStreamEvent/ofResponseOutputItemAdded
+                 (-> (BetaResponseOutputItemAddedEvent/builder)
+                     (.item item) (.outputIndex 3) (.sequenceNumber 11) (.build)))
+                (BetaResponseStreamEvent/ofResponseOutputItemDone
+                 (-> (BetaResponseOutputItemDoneEvent/builder)
+                     (.item item) (.outputIndex 3) (.sequenceNumber 12) (.build)))]]
+    (doseq [event events]
+      (is (= item-map
+             (:item (#'responses/event->map event)))))))
 
 
 (deftest maps-beta-stream-compaction-compacting-event

@@ -686,6 +686,48 @@
       (.content b ^java.util.List (mapv ->input-content content)))
     (ResponseInputItem/ofMessage (.build b))))
 
+(defn- ->tool-update-entry [entry]
+  (if-let [definition (:definition entry)]
+    (let [^com.openai.models.responses.ToolDefinitionEntry$Builder b
+          (com.openai.models.responses.ToolDefinitionEntry/builder)]
+      (.definition b ^com.openai.models.responses.ToolDefinition
+                   (impl/sdk-input-object definition com.openai.models.responses.ToolDefinition))
+      (com.openai.models.responses.ToolUpdateEntry/ofDefinition (.build b)))
+    (let [^com.openai.models.responses.ToolReferenceEntry$Builder b
+          (com.openai.models.responses.ToolReferenceEntry/builder)]
+      (.reference b ^com.openai.models.responses.ToolReference
+                  (impl/sdk-input-object (:reference entry) com.openai.models.responses.ToolReference))
+      (com.openai.models.responses.ToolUpdateEntry/ofReference (.build b)))))
+
+(defn- ->tool-update [tools]
+  (case (keyword (:type tools))
+    :replace-tool
+    (com.openai.models.responses.ToolUpdate/ofReplace
+     (-> (com.openai.models.responses.ReplaceToolUpdate/builder)
+         (.replace ^java.util.List (mapv ->tool-update-entry (:replace tools)))
+         (.build)))
+    :incremental-tool
+    (com.openai.models.responses.ToolUpdate/ofIncremental
+     (let [b (com.openai.models.responses.IncrementalToolUpdate/builder)]
+       (when (:add tools) (.add b ^java.util.List (mapv ->tool-update-entry (:add tools))))
+       (when (:remove tools)
+         (.remove b ^java.util.List
+                  (mapv #(impl/sdk-input-object % com.openai.models.responses.ToolReference)
+                        (:remove tools))))
+       (.build b)))
+    (throw (ex-info (str "Unknown tool update type " (:type tools))
+                    {:openai/error :unknown-tool-update-type :type (:type tools)}))))
+
+(defn- ->configuration-update ^ResponseInputItem [item]
+  (if-not (:tools item)
+    (impl/sdk-input-object item ResponseInputItem)
+    (let [^com.openai.models.responses.ResponseConfigurationUpdateItemParam config
+          (impl/sdk-input-object (dissoc item :tools)
+                                 com.openai.models.responses.ResponseConfigurationUpdateItemParam)
+          ^com.openai.models.responses.ResponseConfigurationUpdateItemParam$Builder b (.toBuilder config)]
+      (.tools b ^com.openai.models.responses.ToolUpdate (->tool-update (:tools item)))
+      (ResponseInputItem/ofConfigurationUpdate (.build b)))))
+
 (defn response-input-item ^ResponseInputItem [{:keys [role content type] :as item}]
   (case (keyword type)
     :additional-tools (impl/sdk-input-object item ResponseInputItem)
@@ -694,7 +736,7 @@
     :code-interpreter-call (impl/sdk-input-object item ResponseInputItem)
     :compaction (impl/sdk-input-object item ResponseInputItem)
     :compaction-trigger (impl/sdk-input-object item ResponseInputItem)
-    :configuration-update (impl/sdk-input-object item ResponseInputItem)
+    :configuration-update (->configuration-update item)
     :computer-call (impl/sdk-input-object item ResponseInputItem)
     :function-call-output (->function-call-output item)
     :function-call (impl/sdk-input-object item ResponseInputItem)
@@ -1239,6 +1281,22 @@
       (string? (:status m)) (update :status impl/->keyword)
       (string? (:execution m)) (update :execution impl/->keyword))))
 
+(defn- normalize-tool-update-value [value]
+  (walk/postwalk
+   (fn [value]
+     (if (map? value)
+       (cond-> value
+         (string? (:type value)) (update :type impl/->keyword))
+       value))
+   (impl/sdk-object->clj value)))
+
+(defn- tool-update->map [^com.openai.models.responses.ToolUpdate tool-update]
+  (cond
+    (.isReplace tool-update)
+    (assoc (normalize-tool-update-value (.asReplace tool-update)) :type :replace-tool)
+    (.isIncremental tool-update)
+    (assoc (normalize-tool-update-value (.asIncremental tool-update)) :type :incremental-tool)))
+
 (defn- web-search-call->map [^ResponseFunctionWebSearch c]
   (update (sdk-output->map :web-search-call c) :results
           (fn [results]
@@ -1271,6 +1329,22 @@
 (defn- computer-call->map [^com.openai.models.responses.ResponseComputerToolCall c]
   (sdk-output->map :computer-call c))
 
+(defn- configuration-update->map [^com.openai.models.responses.ResponseConfigurationUpdateItem c]
+  (cond-> {:type :configuration-update
+           :id (impl/opt-get (.id c))}
+    (.isPresent (.reasoning c))
+    (assoc :reasoning
+           (let [r ^com.openai.models.responses.ResponseConfigurationUpdateItem$Reasoning
+                   (impl/opt-get (.reasoning c))]
+             (cond-> {}
+               (.isPresent (.effort r))
+               (assoc :effort (impl/->keyword (.asString ^com.openai.models.ReasoningEffort (impl/opt-get (.effort r))))))))
+    (.isPresent (.text c))
+    (assoc :text (update-in (impl/sdk-object->clj (impl/opt-get (.text c)))
+                            [:format :type] impl/->keyword))
+    (.isPresent (.tools c))
+    (assoc :tools (tool-update->map (impl/opt-get (.tools c))))))
+
 (defn- output-item->map [^ResponseOutputItem item]
   (cond
     (.isMessage item) (message->map (.asMessage item))
@@ -1283,6 +1357,7 @@
     (.isMcpCall item) (mcp-call->map (.asMcpCall item))
     (.isMcpListTools item) (mcp-list-tools->map (.asMcpListTools item))
     (.isMcpApprovalRequest item) (mcp-approval-request->map (.asMcpApprovalRequest item))
+    (.isConfigurationUpdate item) (configuration-update->map (.asConfigurationUpdate item))
     (.isCustomToolCall item) (custom-tool-call->map (.asCustomToolCall item))
     (.isLocalShellCall item) (local-shell-call->map (.asLocalShellCall item))
     (.isComputerCall item) (computer-call->map (.asComputerCall item))
@@ -1366,20 +1441,7 @@
                                      (.isPresent (.callId c)) (assoc :call-id (.get (.callId c)))
                                      (.isPresent (.name c)) (assoc :name (.get (.name c)))
                                      (.isPresent (.namespace c)) (assoc :namespace (.get (.namespace c)))))
-    (.isConfigurationUpdate item)
-    (let [c (.asConfigurationUpdate item)]
-      (cond-> {:type :configuration-update
-               :id (impl/opt-get (.id c))}
-        (.isPresent (.reasoning c))
-        (assoc :reasoning
-               (let [r ^com.openai.models.responses.ResponseConfigurationUpdateItem$Reasoning
-                       (impl/opt-get (.reasoning c))]
-                 (cond-> {}
-                   (.isPresent (.effort r))
-                   (assoc :effort (impl/->keyword (.asString ^com.openai.models.ReasoningEffort (impl/opt-get (.effort r))))))))
-        (.isPresent (.text c))
-        (assoc :text (update-in (impl/sdk-object->clj (impl/opt-get (.text c)))
-                                [:format :type] impl/->keyword))))
+    (.isConfigurationUpdate item) (configuration-update->map (.asConfigurationUpdate item))
     :else {:type :unknown}))
 
 (defn- usage->map [^ResponseUsage u]
