@@ -17,13 +17,13 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.9.0"}
+net.clojars.savya/openai-clj {:mvn/version "1.9.1"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.9.0"]
+[net.clojars.savya/openai-clj "1.9.1"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.

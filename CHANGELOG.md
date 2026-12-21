@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [1.9.1] - 2026-12-21
+
+### Changed
+
+- Bump jsonista to 1.1.0.
+
 ## [1.9.0] - 2026-12-18
 
 ### Added
