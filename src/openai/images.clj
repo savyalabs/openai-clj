@@ -170,7 +170,7 @@
 (defn- ->edit-params ^ImageEditParams
   [{:keys [image filename markup markup-filename mask mask-filename prompt model n size response-format
            background input-fidelity moderation output-compression output-format
-           partial-images quality safety-identifier user complexity frame-count frame-duration-ms svg]}]
+           partial-images quality safety-identifier user complexity frame-count frame-duration-ms svg encrypted-edit-state]}]
   (when-not image (impl/missing-key! :image))
   (when-not prompt (impl/missing-key! :prompt))
   (let [^ImageEditParams$Builder b (ImageEditParams/builder)]
@@ -178,6 +178,7 @@
     (.prompt b ^String prompt)
     (when markup (set-markup! b markup markup-filename))
     (when mask (set-mask! b mask mask-filename))
+    (when encrypted-edit-state (.encryptedEditState b ^String encrypted-edit-state))
     (when model (.model b ^String model))
     (when n (.n b (long n)))
     (when size (.size b (ImageEditParams$Size/of (impl/enum-name size))))
@@ -212,6 +213,7 @@
 (defn- image->map [^Image image]
   (cond-> {}
     (.isPresent (.b64Json image)) (assoc :b64-json (impl/opt-get (.b64Json image)))
+    (.isPresent (.encryptedEditState image)) (assoc :encrypted-edit-state (impl/opt-get (.encryptedEditState image)))
     (.isPresent (.url image)) (assoc :url (impl/opt-get (.url image)))
     (.isPresent (.revisedPrompt image)) (assoc :revised-prompt (impl/opt-get (.revisedPrompt image)))))
 
@@ -341,7 +343,9 @@
     (let [^ImageService service (.images client)]
       (images-response->map (.generate service (->generate-params req))))))
 
-(defn edit [^OpenAIClient client req]
+(defn edit
+  "Edit an image. The request accepts `:encrypted-edit-state` to continue an encrypted edit."
+  [^OpenAIClient client req]
   (impl/with-api-errors
     (let [^ImageService service (.images client)]
       (images-response->map (.edit service (->edit-params req))))))

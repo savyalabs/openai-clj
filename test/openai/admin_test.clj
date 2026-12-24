@@ -684,11 +684,13 @@
 (deftest builds-usage-completions-params
   (let [^UsageCompletionsParams p (#'admin/->usage-completions-params
                                     {:start-time 100 :bucket-width :day
-                                     :group-by [:model] :batch true})]
+                                     :group-by [:model] :batch true
+                                     :api-source :agents-api})]
     (is (= 100 (.startTime p)))
     (is (= "1d" (str (impl/opt-get (.bucketWidth p)))))
     (is (= ["model"] (mapv str (impl/opt-get (.groupBy p)))))
-    (is (true? (impl/opt-get (.batch p))))))
+    (is (true? (impl/opt-get (.batch p))))
+    (is (= "agents_api" (str (impl/opt-get (.apiSource p)))))))
 
 (deftest usage-decisions-builds-params
   (let [f (some-> (ns-resolve 'openai.admin '->usage-decisions-params) deref)
@@ -728,8 +730,10 @@
 
 (deftest builds-usage-costs-params-with-line-items
   (let [^UsageCostsParams p (#'admin/->usage-costs-params
-                             {:start-time 100 :line-items ["tokens" "storage"]})]
-    (is (= ["tokens" "storage"] (impl/opt-get (.lineItems p))))))
+                             {:start-time 100 :line-items ["tokens" "storage"]
+                              :api-source "unlabeled"})]
+    (is (= ["tokens" "storage"] (impl/opt-get (.lineItems p))))
+    (is (= "unlabeled" (str (impl/opt-get (.apiSource p)))))))
 
 (deftest converts-usage-completions-bucket
   (let [result (-> (UsageCompletionsResponse$Data$Result$OrganizationUsageCompletionsResult/builder)
@@ -784,6 +788,13 @@
     (is (= "user_1" (:user-id (#'admin/usage-costs-result->map present))))
     (is (not (contains? (#'admin/usage-costs-result->map absent) :api-source)))
     (is (not (contains? (#'admin/usage-costs-result->map absent) :user-id)))))
+
+(deftest converts-sdk-deserialized-cost-model-family
+  (let [result (impl/sdk-input-object
+                {:model_family "gpt-5"}
+                UsageCostsResponse$Data$Result$OrganizationCostsResult)]
+    (is (= {:model-family "gpt-5"}
+           (#'admin/usage-costs-result->map result)))))
 
 (deftest builds-usage-group-by-api-source
   (let [^UsageCompletionsParams completions
