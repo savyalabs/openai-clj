@@ -1297,7 +1297,7 @@
               next-page (impl/opt-get (.nextPage response))]
           (if next-page (recur (assoc opts :page next-page) result) result))))))
 
-(defn- ->usage-completions-params ^com.openai.models.admin.organization.usage.UsageCompletionsParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids models project-ids user-ids batch]}]
+(defn- ->usage-completions-params ^com.openai.models.admin.organization.usage.UsageCompletionsParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids api-source models project-ids user-ids batch]}]
   (when-not (some? start-time) (impl/missing-key! :start-time))
   (let [^com.openai.models.admin.organization.usage.UsageCompletionsParams$Builder b (com.openai.models.admin.organization.usage.UsageCompletionsParams/builder)]
     (.startTime b (long start-time))
@@ -1306,6 +1306,7 @@
     (when group-by (.groupBy b ^java.util.List (mapv #(com.openai.models.admin.organization.usage.UsageCompletionsParams$GroupBy/of (impl/enum-name %)) group-by)))
     (when limit (.limit b (long limit))) (when page (.page b ^String page))
     (when api-key-ids (.apiKeyIds b ^java.util.List api-key-ids))
+    (when api-source (.apiSource b (com.openai.models.admin.organization.usage.UsageCompletionsParams$ApiSource/of (impl/enum-name api-source))))
     (when models (.models b ^java.util.List models))
     (when project-ids (.projectIds b ^java.util.List project-ids))
     (when user-ids (.userIds b ^java.util.List user-ids))
@@ -1328,7 +1329,9 @@
 (defn- usage-completions-bucket->map [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data bucket]
   {:start-time (.startTimeOrThrow bucket) :end-time (.endTimeOrThrow bucket)
    :results (mapv (fn [^com.openai.models.admin.organization.usage.UsageCompletionsResponse$Data$Result r] (usage-completions-result->map (.asOrganizationUsageCompletions r))) (.resultsOrThrow bucket))})
-(defn usage-completions [^OpenAIClient client opts]
+(defn usage-completions
+  "List organization completions usage, optionally filtered with `:api-source`."
+  [^OpenAIClient client opts]
   (impl/with-api-errors
     (let [^UsageService s (.usage (organization client))]
       (loop [request opts, result []]
@@ -1337,7 +1340,7 @@
               next-page (impl/opt-get (.nextPage response))]
           (if next-page (recur (assoc opts :page next-page) result) result))))))
 
-(defn- ->usage-costs-params ^com.openai.models.admin.organization.usage.UsageCostsParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids line-items project-ids]}]
+(defn- ->usage-costs-params ^com.openai.models.admin.organization.usage.UsageCostsParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids api-source line-items project-ids]}]
   (when-not (some? start-time) (impl/missing-key! :start-time))
   (let [^com.openai.models.admin.organization.usage.UsageCostsParams$Builder b (com.openai.models.admin.organization.usage.UsageCostsParams/builder)]
     (.startTime b (long start-time))
@@ -1346,6 +1349,7 @@
     (when group-by (.groupBy b ^java.util.List (mapv #(com.openai.models.admin.organization.usage.UsageCostsParams$GroupBy/of (impl/enum-name %)) group-by)))
     (when limit (.limit b (long limit))) (when page (.page b ^String page))
     (when api-key-ids (.apiKeyIds b ^java.util.List api-key-ids))
+    (when api-source (.apiSource b (com.openai.models.admin.organization.usage.UsageCostsParams$ApiSource/of (impl/enum-name api-source))))
     (when line-items (.lineItems b ^java.util.List line-items))
     (when project-ids (.projectIds b ^java.util.List project-ids))
     (.build b)))
@@ -1359,6 +1363,7 @@
     (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (str (impl/opt-get (.apiSource r)))) )
     (.isPresent (.completionWindow r)) (assoc :completion-window (impl/->keyword (str (impl/opt-get (.completionWindow r)))) )
     (.isPresent (.lineItem r)) (assoc :line-item (impl/opt-get (.lineItem r)))
+    (.isPresent (.modelFamily r)) (assoc :model-family (impl/opt-get (.modelFamily r)))
     (.isPresent (.projectId r)) (assoc :project-id (impl/opt-get (.projectId r)))
     (.isPresent (.quantity r)) (assoc :quantity (impl/opt-get (.quantity r)))
     (.isPresent (.userId r)) (assoc :user-id (impl/opt-get (.userId r)))))
@@ -1369,7 +1374,7 @@
   "List organization usage costs.
 
   Options include `:start-time` (required), `:end-time`, `:bucket-width`,
-  `:group-by`, `:limit`, `:page`, `:api-key-ids`, `:line-items`, and
+  `:group-by`, `:limit`, `:page`, `:api-key-ids`, `:api-source`, `:line-items`, and
   `:project-ids`."
   [^OpenAIClient client opts]
   (impl/with-api-errors

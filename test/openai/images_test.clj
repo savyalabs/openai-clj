@@ -1,5 +1,6 @@
 (ns openai.images-test
   (:require [clojure.test :refer [deftest is]]
+            [openai.impl :as impl]
             [openai.images :as images])
   (:import (com.openai.models.images Image
                                      ImageEditParams
@@ -100,6 +101,12 @@
     (is (= 8 (opt (.frameCount p))))
     (is (= 100 (opt (.frameDurationMs p))))))
 
+(deftest translates-edit-encrypted-state
+  (let [p (edit-params {:image (.getBytes "png" "UTF-8")
+                        :prompt "continue edit"
+                        :encrypted-edit-state "encrypted-state"})]
+    (is (= "encrypted-state" (opt (.encryptedEditState p))))))
+
 (deftest converts-images-response
   (let [image (-> (Image/builder)
                   (.b64Json "encoded")
@@ -117,6 +124,14 @@
                     :url "https://example.test/image.png"
                     :revised-prompt "a revised prompt"}]}
            (response->map response)))))
+
+(deftest converts-sdk-deserialized-image-encrypted-edit-state
+  (let [image (impl/sdk-input-object
+               {:encrypted_edit_state "encrypted-state"}
+               Image)
+        response (-> (ImagesResponse/builder) (.created 42) (.addData image) (.build))]
+    (is (= "encrypted-state"
+           (get-in (response->map response) [:data 0 :encrypted-edit-state])))))
 
 (deftest converts-images-response-svg-usage
   (let [svg-usage (-> (com.openai.models.images.ImagesResponse$SvgUsage/builder)

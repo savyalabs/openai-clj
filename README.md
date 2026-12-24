@@ -17,25 +17,25 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.9.1"}
+net.clojars.savya/openai-clj {:mvn/version "1.10.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.9.1"]
+[net.clojars.savya/openai-clj "1.10.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.10.0](https://github.com/openai/openai-java/releases/tag/v5.10.0).
+Tracks [`com.openai/openai-java` 5.12.1](https://github.com/openai/openai-java/releases/tag/v5.12.1).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
 minor version, and fixes bump the patch version. The library version is
 independent of the openai-java version.
 
-This release adds Responses configuration tool updates and Live speech eagerness.
+This release adds organization usage API-source filters and image encrypted edit state support.
 
 ### Upgrading to 1.0.0
 

@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-23
+
+### Added
+
+- Support organization usage API-source filters and costs model-family results.
+- Support image edit encrypted state input and returned encrypted edit state.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.12.1.
+
 ## [1.9.1] - 2026-12-21
 
 ### Changed
