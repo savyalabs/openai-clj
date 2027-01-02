@@ -12,3 +12,7 @@ request headers to `verify-signature` or `unwrap`.
 Webhook payloads can include the `safety_alert.created` and
 `safety_org_alert.created` event types. `unwrap` converts these events using the
 same generic SDK object mapping as other webhook events.
+
+Create, update, and test endpoints accept `:agent.session.async-action-requested`.
+Unwrapped async action events include the session ID and requested action turn
+and call IDs. `live.transport.connected` events may include `:app` data.

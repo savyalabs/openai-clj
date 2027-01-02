@@ -993,3 +993,9 @@
             :output-index 0
             :sequence-number 1}
            (#'responses/event->map event)))))
+
+(deftest translates-beta-input-token-count-access-programs
+  (let [p (#'responses/->input-token-count-params
+           {:model "gpt-6.2-cyber" :access-programs {:cyber :daybreak-red}})]
+    (is (= "daybreak_red"
+           (-> p .accessPrograms .get .cyber .get .asString)))))

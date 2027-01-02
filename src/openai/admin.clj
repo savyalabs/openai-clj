@@ -73,6 +73,32 @@
   (impl/with-api-errors
     (organization-profile->map (.update (organization client) (->organization-update-params opts)))))
 
+(defn api-key-expiry-policy-retrieve
+  "Retrieve the organization API key expiry policy. A nil maximum means no limit."
+  [^OpenAIClient client]
+  (impl/with-api-errors
+    (let [^com.openai.models.admin.organization.apikeyexpirypolicy.OrganizationApiKeyExpiryPolicy p
+          (.retrieve ^com.openai.services.blocking.admin.organization.ApiKeyExpiryPolicyService
+                     (.apiKeyExpiryPolicy (organization client)))]
+      {:object (some-> (.object_ p) impl/opt-get impl/json-value->clj)
+       :max-expiry-seconds (impl/opt-get (.maxExpirySeconds p))})))
+
+(defn project-api-key-expiry-policy-retrieve
+  "Retrieve a project's API key expiry policy. A nil maximum means no limit."
+  [^OpenAIClient client ^String project-id]
+  (impl/with-api-errors
+    (let [^ProjectService projects (.projects (organization client))
+          ^com.openai.models.admin.organization.projects.apikeyexpirypolicy.ProjectApiKeyExpiryPolicy p
+          (.retrieve ^com.openai.services.blocking.admin.organization.projects.ApiKeyExpiryPolicyService
+                     (.apiKeyExpiryPolicy projects) project-id)
+          ^com.openai.models.admin.organization.projects.apikeyexpirypolicy.ProjectApiKeyExpiryPolicy$EffectiveMaxExpirySeconds effective
+          (impl/opt-get (.effectiveMaxExpirySeconds p))]
+      {:object (some-> (.object_ p) impl/opt-get impl/json-value->clj)
+       :max-expiry-seconds (impl/opt-get (.maxExpirySeconds p))
+       :effective-max-expiry-seconds
+       (when effective {:value (impl/opt-get (.value effective))
+                        :source (some-> (.source effective) impl/opt-get str impl/->keyword)})})))
+
 (defn- organization-webhook-endpoint->map [^OrganizationWebhookEndpoint endpoint]
   (cond-> {:id (impl/opt-get (.id endpoint))
            :created-at (impl/opt-get (.createdAt endpoint))
@@ -682,6 +708,9 @@
     (when before (.before b ^String before)) (.build b)))
 (defn- audit-log->map [^AuditLogListResponse a]
   (cond-> {:id (.idOrThrow a) :effective-at (.effectiveAtOrThrow a) :type (impl/->keyword (.typeOrThrow a))}
+    (.isPresent (.projectUpdated a))
+    (assoc :project-updated
+           (keywordize-types (impl/sdk-object->clj (impl/opt-get (.projectUpdated a)))))
     (.isPresent (.externalStorageRegistered a))
     (assoc :external-storage-registered
            (keywordize-types
@@ -804,11 +833,12 @@
   ([^OpenAIClient client] (invite-list client {}))
   ([^OpenAIClient client opts] (impl/with-api-errors (let [^InviteService s (.invites (organization client)) ^InviteListPage p (.list s (->invite-list-params opts))] (mapv invite->map (impl/all-pages p))))))
 (defn invite-delete [^OpenAIClient client ^String id] (impl/with-api-errors (let [^InviteService s (.invites (organization client)) ^InviteDeleteResponse r (.delete s id)] {:id (.id r) :deleted (.deleted r)})))
-(defn- ->project-update-params ^ProjectUpdateParams [^String project-id {:keys [name external-key-id geography]}]
+(defn- ->project-update-params ^ProjectUpdateParams [^String project-id {:keys [name external-key-id geography access-programs]}]
   (when-not name (impl/missing-key! :name))
   (let [b (ProjectUpdateParams/builder)]
     (.projectId b project-id)
     (.name b ^String name)
+    (when access-programs (.accessPrograms b ^com.openai.models.admin.organization.projects.ProjectUpdateParams$AccessPrograms (impl/sdk-input-object access-programs com.openai.models.admin.organization.projects.ProjectUpdateParams$AccessPrograms)))
     (when external-key-id (.externalKeyId b ^String external-key-id))
     (when geography (.geography b ^String geography))
     (.build b)))
@@ -820,6 +850,8 @@
     (.build b)))
 (defn- project->map [^Project p]
   (cond-> {:id (.idOrThrow p) :created-at (.createdAtOrThrow p)}
+    (.isPresent (.accessPrograms p)) (assoc :access-programs (let [programs (impl/sdk-object->clj (impl/opt-get (.accessPrograms p)))]
+                              (cond-> programs (:cyber programs) (update :cyber impl/->keyword))))
     (.isPresent (.archivedAt p)) (assoc :archived-at (impl/opt-get (.archivedAt p)))
     (.isPresent (.externalKeyId p)) (assoc :external-key-id (impl/opt-get (.externalKeyId p)))
     (.isPresent (.name p)) (assoc :name (impl/opt-get (.name p)))
@@ -833,7 +865,7 @@
   (impl/with-api-errors (let [^ProjectService s (.projects (organization client))] (project->map (.create s (->project-create-params req))))))
 (defn project-retrieve [^OpenAIClient client ^String project-id]
   (impl/with-api-errors (let [^ProjectService s (.projects (organization client))] (project->map (.retrieve s project-id)))))
-(defn project-update [^OpenAIClient client ^String project-id opts]
+(defn project-update "Update a project. Send :external-key-id changes in a separate request." [^OpenAIClient client ^String project-id opts]
   (impl/with-api-errors (let [^ProjectService s (.projects (organization client))] (project->map (.update s (->project-update-params project-id opts))))))
 (defn project-list
   ([^OpenAIClient client] (project-list client {}))
@@ -1340,7 +1372,7 @@
               next-page (impl/opt-get (.nextPage response))]
           (if next-page (recur (assoc opts :page next-page) result) result))))))
 
-(defn- ->usage-costs-params ^com.openai.models.admin.organization.usage.UsageCostsParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids api-source line-items project-ids]}]
+(defn- ->usage-costs-params ^com.openai.models.admin.organization.usage.UsageCostsParams [{:keys [start-time end-time bucket-width group-by limit page api-key-ids api-source line-items project-ids model-families]}]
   (when-not (some? start-time) (impl/missing-key! :start-time))
   (let [^com.openai.models.admin.organization.usage.UsageCostsParams$Builder b (com.openai.models.admin.organization.usage.UsageCostsParams/builder)]
     (.startTime b (long start-time))
@@ -1351,6 +1383,7 @@
     (when api-key-ids (.apiKeyIds b ^java.util.List api-key-ids))
     (when api-source (.apiSource b (com.openai.models.admin.organization.usage.UsageCostsParams$ApiSource/of (impl/enum-name api-source))))
     (when line-items (.lineItems b ^java.util.List line-items))
+    (when model-families (.modelFamilies b ^java.util.List (mapv #(com.openai.models.admin.organization.usage.CostModelFamily/of (if (keyword? %) (name %) %)) model-families)))
     (when project-ids (.projectIds b ^java.util.List project-ids))
     (.build b)))
 (defn- usage-cost-amount->map [^com.openai.models.admin.organization.usage.UsageCostsResponse$Data$Result$OrganizationCostsResult$Amount a]
@@ -1359,6 +1392,7 @@
 (defn- usage-costs-result->map [^com.openai.models.admin.organization.usage.UsageCostsResponse$Data$Result$OrganizationCostsResult r]
   (cond-> {}
     (.isPresent (.amount r)) (assoc :amount (usage-cost-amount->map (impl/opt-get (.amount r))))
+    (.isPresent (.listAmount r)) (assoc :list-amount (impl/sdk-object->clj (impl/opt-get (.listAmount r))))
     (.isPresent (.apiKeyId r)) (assoc :api-key-id (impl/opt-get (.apiKeyId r)))
     (.isPresent (.apiSource r)) (assoc :api-source (impl/->keyword (str (impl/opt-get (.apiSource r)))) )
     (.isPresent (.completionWindow r)) (assoc :completion-window (impl/->keyword (str (impl/opt-get (.completionWindow r)))) )

@@ -153,7 +153,10 @@
            (com.openai.models.models Model
                                       ModelDeleteParams
                                       ModelDeleted
-                                      ModelListPage)
+                                      ModelListPage
+                                      ModelListParams
+                                      ModelListParams$Builder
+                                      ModelListParams$Order)
            (com.openai.models.responses EasyInputMessage
                                          EasyInputMessage$Builder
                                          EasyInputMessage$Role
@@ -1184,9 +1187,16 @@
 
 (defn- ->input-token-count-params ^InputTokenCountParams
   [{:keys [model input instructions previous-response-id reasoning tools tool-choice
-           parallel-tool-calls truncation]}]
+           parallel-tool-calls truncation access-programs]}]
   (let [^InputTokenCountParams$Builder b (InputTokenCountParams/builder)]
     (when model (.model b ^String model))
+    (when access-programs
+      (let [^com.openai.models.responses.inputtokens.InputTokenCountParams$AccessPrograms$Builder ab
+            (com.openai.models.responses.inputtokens.InputTokenCountParams$AccessPrograms/builder)]
+        (when-let [cyber (:cyber access-programs)]
+          (.cyber ab (com.openai.models.responses.inputtokens.InputTokenCountParams$AccessPrograms$Cyber/of
+                      (impl/enum-name cyber))))
+        (.accessPrograms b (.build ab))))
     (when input
       (if (string? input)
         (.input b ^String input)
@@ -1680,14 +1690,22 @@
     (let [^EmbeddingService svc (.embeddings client)]
       (embedding-response->map (.create svc (->embedding-params req))))))
 
+(defn- ->model-list-params ^ModelListParams [{:keys [after limit order]}]
+  (let [^ModelListParams$Builder b (ModelListParams/builder)]
+    (when after (.after b ^String after))
+    (when limit (.limit b (long limit)))
+    (when order (.order b (ModelListParams$Order/of (name order))))
+    (.build b)))
+
 (defn list-models
-  "List available models as a vector of `{:id :created :owned-by}` maps. It
-  follows each page automatically."
-  [^OpenAIClient client]
-  (impl/with-api-errors
-    (let [^ModelService svc (.models client)
-          ^ModelListPage p (.list svc)]
-      (mapv model->map (impl/all-pages p)))))
+  "List available models as a vector of `{:id :created :owned-by}` maps.
+  Accepts `:after`, `:limit`, and `:order` and follows every page."
+  ([^OpenAIClient client] (list-models client {}))
+  ([^OpenAIClient client opts]
+   (impl/with-api-errors
+     (let [^ModelService svc (.models client)
+           ^ModelListPage p (.list svc (->model-list-params opts))]
+       (mapv model->map (impl/all-pages p))))))
 
 (defn get-model
   "Retrieve one model by id as a `{:id :created :owned-by}` map."
@@ -1697,12 +1715,12 @@
       (model->map (.retrieve svc model-id)))))
 
 (defn list-models-lazy
-  "Lazy sibling of `list-models`; accepts optional `:max-items` and `:max-pages`."
+  "Lazy sibling of `list-models`; also accepts `:max-items` and `:max-pages`."
   ([^OpenAIClient client] (list-models-lazy client {}))
   ([^OpenAIClient client opts]
    (impl/with-api-errors
      (let [^ModelService svc (.models client)
-           ^ModelListPage p (.list svc)]
+           ^ModelListPage p (.list svc (->model-list-params opts))]
        (map model->map (impl/lazy-pages p opts))))))
 
 (defn- ->model-delete-params ^ModelDeleteParams [^String model-id]

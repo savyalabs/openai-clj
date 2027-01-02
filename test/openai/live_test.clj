@@ -360,3 +360,15 @@
         (is (= {:openai/error :missing-key :key :session-id}
                (error-data #(download client nil)))))
       (is false "openai.live/session-download-recording is not implemented"))))
+
+(deftest live-gain-and-video-fields-round-trip
+  (let [^MediaSessionConfig media (#'live/->media-session {:model "gpt-live-1" :audio {:output {:gain-db -3.0}}})
+        accept (#'live/->accept-session {:model "gpt-live-1" :audio {:output {:gain-db -2.0}}})
+        config (impl/sdk-input-object {:audio {:output {:gain-db -1.0}}} com.openai.models.live.SessionConfig)
+        resource (impl/sdk-input-object {:audio {:output {:gain-db -4.0}} :usage {:video-seconds 12}} com.openai.models.live.SessionResource)
+        usage (impl/sdk-input-object {:video-seconds 12} com.openai.models.live.SessionUsage)]
+    (is (= -3.0 (get-in (impl/sdk-object->clj media) [:audio :output :gain-db])))
+    (is (= -2.0 (get-in (impl/sdk-object->clj accept) [:audio :output :gain-db])))
+    (is (= -1.0 (get-in (impl/sdk-object->clj config) [:audio :output :gain-db])))
+    (is (= -4.0 (get-in (impl/sdk-object->clj resource) [:audio :output :gain-db])))
+    (is (= 12 (:video-seconds (impl/sdk-object->clj usage))))))

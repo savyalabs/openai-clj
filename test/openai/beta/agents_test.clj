@@ -186,7 +186,7 @@
                      :env [{:key "API_MODE" :value "test"}]}
         ^AgentCreateParams create ((resolve-agents-var '->agent-create-params)
                                    {:model "gpt-5" :default-environment environment})
-        update ((resolve-agents-var '->agent-update-params)
+        ^AgentUpdateParams update ((resolve-agents-var '->agent-update-params)
                 "agent_123" {:default-environment environment})]
     (is (.isOpenAIHosted (openai.impl/opt-get (.defaultEnvironment create))))
     (is (.isOpenAIHosted (openai.impl/opt-get (.defaultEnvironment update))))
@@ -383,3 +383,9 @@
                   (cast AgentListParams$Order
                         (-> ^AgentListParams @captured .order .get)))))))
       (is false "openai.beta.agents/list is not implemented"))))
+
+(deftest agent-persistent-reasoning-reaches-create-and-update
+  (let [^AgentCreateParams create ((resolve-agents-var '->agent-create-params) {:model "gpt-5" :reasoning {:effort :persistent}})
+        ^AgentUpdateParams update ((resolve-agents-var '->agent-update-params) "agent_1" {:reasoning {:effort :persistent}})]
+    (is (= {:effort "persistent"} (json-value->clj (get (._additionalBodyProperties create) "reasoning"))))
+    (is (= {:effort "persistent"} (json-value->clj (get (._additionalBodyProperties update) "reasoning"))))))

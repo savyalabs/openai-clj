@@ -12,6 +12,11 @@
 (openai/delete-response client "resp_123")
 ```
 
+`list-models` accepts optional `:after`, `:limit`, and `:order` options.
+`list-models-lazy` accepts the same options alongside `:max-items` and `:max-pages`.
+
+Input token counting accepts `:access-programs {:cyber ...}` in stable and beta Responses.
+
 ### Response Maps
 
 Output messages include text/refusal content. Text content includes

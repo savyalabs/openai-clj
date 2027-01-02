@@ -17,18 +17,18 @@ official Java SDK.
 deps.edn:
 
 ```clojure
-net.clojars.savya/openai-clj {:mvn/version "1.10.1"}
+net.clojars.savya/openai-clj {:mvn/version "1.11.0"}
 ```
 
 Leiningen:
 
 ```clojure
-[net.clojars.savya/openai-clj "1.10.1"]
+[net.clojars.savya/openai-clj "1.11.0"]
 ```
 
 Supported Clojure versions: 1.10, 1.11, and 1.12.
 
-Tracks [`com.openai/openai-java` 5.12.1](https://github.com/openai/openai-java/releases/tag/v5.12.1).
+Tracks [`com.openai/openai-java` 5.13.0](https://github.com/openai/openai-java/releases/tag/v5.13.0).
 
 Versioning: from 1.0.0 on, breaking changes (including removals forced by
 upstream SDK major versions) bump the major version, new SDK surface bumps the
@@ -310,7 +310,8 @@ so this namespace intentionally adds no wrappers for them.
 
 Live session and session-accept configuration accepts `:speech-eagerness` as
 `:low`, `:medium`, or `:high`. Responses delegation accepts
-`:include-input-audio true` alongside its model and tool settings.
+`:include-input-audio true` alongside its model and tool settings. Audio output
+configuration accepts `:gain-db`; session usage can include `:video-seconds`.
 
 ## Beta Agents API
 
@@ -354,6 +355,8 @@ turns against an agent, subagents spawned within a session, sandboxed
 (automations/invocation-list client "auto_...")
 
 ;; Sessions: create (optionally streaming), retrieve, update, delete, list.
+;; :input accepts a string or message and function-call item maps.
+;; Agent reasoning supports {:effort :persistent}.
 ;; An empty map uses a saved agent environment; inline agents may set
 ;; :default-environment with :type :openai-hosted and its environment options.
 (sessions/session-create client {:agent-id "agent_..."
@@ -616,6 +619,8 @@ custom voice. `create-voice` accepts both `:audio-sample` and `:prompt` forms.
 `openai.decisions/create` creates structured predicate, choice, and score
 decisions: `(decisions/create client {:model "gpt-5" :input "Review this"
  :questions [{:type :predicate :instructions "Is it safe?"}]})`.
+
+`openai/list-models` accepts `:after`, `:limit`, and `:order` in an optional map.
 
 List functions remain eager by default. Additive lazy siblings cover models,
 files, batches, stored Chat Completions, response input items, vector stores and

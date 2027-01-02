@@ -940,9 +940,16 @@
     (.build b)))
 
 (defn- ->input-token-count-params ^InputTokenCountParams
-  [{:keys [model input instructions previous-response-id parallel-tool-calls truncation betas reasoning]}]
+  [{:keys [model input instructions previous-response-id parallel-tool-calls truncation betas reasoning access-programs]}]
   (let [^InputTokenCountParams$Builder b (InputTokenCountParams/builder)]
     (when model (.model b ^String model))
+    (when access-programs
+      (let [^com.openai.models.beta.responses.inputtokens.InputTokenCountParams$AccessPrograms$Builder ab
+            (com.openai.models.beta.responses.inputtokens.InputTokenCountParams$AccessPrograms/builder)]
+        (when-let [cyber (:cyber access-programs)]
+          (.cyber ab (com.openai.models.beta.responses.inputtokens.InputTokenCountParams$AccessPrograms$Cyber/of
+                      (impl/enum-name cyber))))
+        (.accessPrograms b (.build ab))))
     (when input
       (if (string? input)
         (.input b ^String input)

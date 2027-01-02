@@ -35,8 +35,14 @@ project. Update maps accept `:enabled-model-ids`; project updates also accept
 `:source` as `:organization-default` or `:project-override`.
 
 `usage-costs` requires `:start-time` and accepts `:end-time`, `:bucket-width`,
-`:group-by`, `:limit`, `:page`, `:api-key-ids`, `:line-items`, and
-`:project-ids`.
+`:group-by`, `:limit`, `:page`, `:api-key-ids`, `:line-items`,
+`:project-ids`, and `:model-families` with wire names such as `"gpt-4.1"`.
+Group by `:model-family` and read `:list-amount` from cost results.
+
+Use `api-key-expiry-policy-retrieve` for the organization policy and
+`project-api-key-expiry-policy-retrieve` with a project ID for its effective
+policy. A nil maximum means no limit. `project-update` accepts
+`:access-programs {:cyber ...}`; send `:external-key-id` changes separately.
 
 ```clojure
 (admin/project-create client {:name "research"})

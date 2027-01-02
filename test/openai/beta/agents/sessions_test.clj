@@ -256,3 +256,47 @@
             :container-size :small
             :network {:access :enabled}}
            (get-in (#'sessions/sdk-object->map session) [:agent :default-environment])))))
+
+(deftest session-create-input-items-select-sdk-union
+  (let [^SessionCreateParams params (#'sessions/->session-create-params
+                                     {:input [{:type :message :role :user :content "hello"}
+                                              {:type :message :role :developer :content "rules"}
+                                              {:type :message :role :assistant :content "done" :phase :final-answer}
+                                              {:type :function-call :call-id "call_1" :name "f" :arguments "{}"}
+                                              {:type :function-call-output :call-id "call_1" :output "ok"}]})
+        input (.inputOrThrow params)]
+    (is (.isCreateSessionItemParams input))
+    (when (.isCreateSessionItemParams input)
+      (let [[^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam u
+             ^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam d
+             ^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam a
+             ^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam f
+             ^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam o] (.asCreateSessionItemParams input)]
+        (is (.isSessionMessageParamUser u))
+        (is (.isSessionMessageParamDeveloper d))
+        (is (.isSessionMessageParamAssistant a))
+        (is (= "final_answer" (str (.phaseOrThrow ^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam$SessionMessageParamAssistant (.asSessionMessageParamAssistant a)))))
+        (is (.isFunctionCall f))
+        (is (.isFunctionCallOutput o))))))
+
+(deftest session-persistent-reasoning-reaches-create-and-update
+  (let [^SessionCreateParams create (#'sessions/->session-create-params {:agent {:reasoning {:effort :persistent}}})
+        ^SessionUpdateParams update (#'sessions/->session-update-params "sess_1" {:agent {:reasoning {:effort :persistent}}})]
+    (is (= "persistent" (get-in (impl/json-value->clj (get (._allProperties ^com.openai.models.beta.agents.sessions.SessionCreateParams$Agent (.agentOrThrow create)) "reasoning")) ["effort"])))
+    (is (= "persistent" (get-in (impl/json-value->clj (get (._additionalBodyProperties update) "agent")) ["reasoning" "effort"])))))
+
+(deftest session-input-items-reach-both-create-methods
+  (let [calls (atom [])
+        response (impl/sdk-input-object {:id "sess_1" :created-at 1 :last-active-at 2 :metadata {} :object "agent_session" :status "idle"} com.openai.models.beta.agents.AgentSession)
+        service (proxy [com.openai.services.blocking.beta.agents.SessionService] []
+                  (create [params] (swap! calls conj params) response)
+                  (createStreaming [params] (swap! calls conj params) nil))
+        agents (proxy [com.openai.services.blocking.beta.AgentService] [] (sessions [] service))
+        beta (proxy [com.openai.services.blocking.BetaService] [] (agents [] agents))
+        client (proxy [com.openai.client.OpenAIClient] [] (beta [] beta))
+        req {:input [{:type :function-call :call-id "call_1" :name "f" :arguments "{}"}]}]
+    (sessions/session-create client req)
+    (sessions/session-create-streaming client req)
+    (is (= 2 (count @calls)))
+    (doseq [^SessionCreateParams params @calls]
+      (is (.isFunctionCall ^com.openai.models.beta.agents.sessions.SessionCreateParams$Input$CreateSessionItemParam (first (.asCreateSessionItemParams (.inputOrThrow params))))))))
