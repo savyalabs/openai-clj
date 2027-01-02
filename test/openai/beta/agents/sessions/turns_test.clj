@@ -177,3 +177,9 @@
         (is (= {:openai/error :io-error}
                (error-data #(retrieve-turn client "sess_1" "turn_1")))))
       (is false "openai.beta.agents.sessions.turns/retrieve-turn is not implemented"))))
+
+(deftest normalizes-new-turn-error-codes
+  (let [normalize-value (api-var 'normalize-value)]
+    (doseq [[wire expected] [["api_key_spend_limit_exceeded" :api-key-spend-limit-exceeded]
+                             ["audio_input_unavailable" :audio-input-unavailable]]]
+      (is (= expected (get-in (normalize-value {:error {:code wire}}) [:error :code]))))))

@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.11.0] - 2027-01-01
+
+### Added
+
+- Add model listing pagination options and access programs to input token counting.
+- Add organization and project API key expiry policy retrieval and project access programs.
+- Add cost model-family filters, grouping and list amounts; expose project audit updates.
+- Support agent session input items, persistent reasoning and additional turn errors.
+- Support Live output gain and video usage, plus async action webhooks and Live app data.
+
+### Changed
+
+- Track `com.openai/openai-java` and `openai-java-bedrock` 5.13.0.
+
 ## [1.10.1] - 2026-12-29
 
 ### Changed

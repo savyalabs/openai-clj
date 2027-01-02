@@ -1410,3 +1410,48 @@
     (is (= {:type :custom-endpoint}
            (get-in (#'admin/audit-log->map event)
                    [:external-storage-registered :data :provider])))))
+
+(deftest converts-project-updated-audit-log
+  (let [updated (impl/sdk-input-object
+                 {:id "proj_1" :previous {:daybreak-blue-enabled false}
+                  :changes-requested {:daybreak-blue-enabled true :daybreak-red-enabled false}}
+                 com.openai.models.admin.organization.auditlogs.AuditLogListResponse$ProjectUpdated)
+        event (-> (AuditLogListResponse/builder)
+                  (.id "log_1") (.effectiveAt 123)
+                  (.type (AuditLogListResponse$Type/of "project.updated"))
+                  (.projectUpdated updated) (.build))]
+    (is (= {:id "proj_1" :previous {:daybreak-blue-enabled false}
+            :changes-requested {:daybreak-blue-enabled true :daybreak-red-enabled false}}
+           (:project-updated (#'admin/audit-log->map event))))))
+
+(deftest sdk-5130-project-and-cost-fields
+  (let [^com.openai.models.admin.organization.projects.ProjectUpdateParams update
+        (#'admin/->project-update-params "proj_1" {:name "name" :access-programs {:cyber :enabled}})
+        project (impl/sdk-input-object {:id "proj_1" :created-at 1 :access-programs {:cyber "enabled"}} Project)
+        ^UsageCostsParams costs (#'admin/->usage-costs-params {:start-time 1 :model-families ["gpt-4.1" :gpt-5] :group-by [:model-family]})
+        result (impl/sdk-input-object {:list-amount {:currency "usd" :value 1.5}} UsageCostsResponse$Data$Result$OrganizationCostsResult)]
+    (is (= "enabled" (str (-> update .accessProgramsOrThrow .cyberOrThrow))))
+    (is (= {:cyber :enabled} (:access-programs (#'admin/project->map project))))
+    (is (= {} (:access-programs (#'admin/project->map (impl/sdk-input-object {:id "proj_2" :created-at 1 :access-programs {}} Project)))))
+    (is (= ["gpt-4.1" "gpt-5"] (mapv str (opt (.modelFamilies costs)))))
+    (is (= ["model_family"] (mapv str (opt (.groupBy costs)))))
+    (is (= {:currency "usd" :value 1.5} (:list-amount (#'admin/usage-costs-result->map result))))))
+
+(deftest sdk-5130-expiry-policy-operations
+  (let [org (impl/sdk-input-object {:object "organization.api_key_expiry_policy" :max-expiry-seconds nil}
+                                  com.openai.models.admin.organization.apikeyexpirypolicy.OrganizationApiKeyExpiryPolicy)
+        project (impl/sdk-input-object {:object "project.api_key_expiry_policy" :max-expiry-seconds 60
+                                        :effective-max-expiry-seconds {:value 30 :source "organization"}}
+                                      com.openai.models.admin.organization.projects.apikeyexpirypolicy.ProjectApiKeyExpiryPolicy)
+        org-service (proxy [com.openai.services.blocking.admin.organization.ApiKeyExpiryPolicyService] [] (retrieve [] org))
+        project-service (proxy [com.openai.services.blocking.admin.organization.projects.ApiKeyExpiryPolicyService] [] (retrieve [id] (is (= "proj_1" id)) project))
+        projects (proxy [ProjectService] [] (apiKeyExpiryPolicy [] project-service))
+        organization (proxy [OrganizationService] [] (apiKeyExpiryPolicy [] org-service) (projects [] projects))
+        client (client-for-organization organization)
+        org-op (admin-api 'api-key-expiry-policy-retrieve)
+        project-op (admin-api 'project-api-key-expiry-policy-retrieve)]
+    (is (some? org-op))
+    (is (some? project-op))
+    (when (and org-op project-op)
+      (is (= {:object "organization.api_key_expiry_policy" :max-expiry-seconds nil} (org-op client)))
+      (is (= {:object "project.api_key_expiry_policy" :max-expiry-seconds 60 :effective-max-expiry-seconds {:value 30 :source :organization}} (project-op client "proj_1"))))))

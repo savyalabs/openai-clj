@@ -304,3 +304,21 @@
           (catch clojure.lang.ExceptionInfo e
             (is (= :api-error (:openai/error (ex-data e))))))))
     (is false "webhook endpoint management is not implemented")))
+
+(deftest async-action-webhook-and-live-app
+  (let [event-type :agent.session.async-action-requested
+        ^com.openai.models.webhooks.WebhookCreateParams create (#'webhooks/->create-params {:name "n" :url "https://example.test" :event-types [event-type]})
+        ^com.openai.models.webhooks.WebhookUpdateParams update (#'webhooks/->update-params "we_1" {:event-types [event-type]})
+        ^com.openai.models.webhooks.WebhookTestParams test-params (#'webhooks/->test-params "we_1" {:event-type event-type})
+        event (impl/sdk-input-object {:id "evt_1" :created-at 1 :object "event" :type "agent.session.async_action_requested"
+                                      :data {:id "sess_1" :requested-action {:turn-id "turn_1" :call-id "call_1"}}}
+                                     com.openai.models.webhooks.AgentSessionAsyncActionRequestedWebhookEvent)
+        live (impl/sdk-input-object {:id "evt_2" :created-at 1 :object "event" :type "live.transport.connected"
+                                     :data {:session-id "sess_1" :type "webrtc" :app {:id "app_1"}}}
+                                    LiveTransportConnectedWebhookEvent)]
+    (is (= ["agent.session.async_action_requested"] (mapv str (.eventTypesOrThrow create))))
+    (is (= ["agent.session.async_action_requested"] (mapv str (.eventTypesOrThrow update))))
+    (is (= "agent.session.async_action_requested" (str (.eventTypeOrThrow test-params))))
+    (is (= {:id "sess_1" :requested-action {:turn-id "turn_1" :call-id "call_1"}}
+           (:data (impl/sdk-object->clj (UnwrapWebhookEvent/ofAgentSessionAsyncActionRequested event)))))
+    (is (= {:id "app_1"} (get-in (impl/sdk-object->clj (UnwrapWebhookEvent/ofLiveTransportConnected live)) [:data :app])))))

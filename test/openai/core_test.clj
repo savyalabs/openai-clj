@@ -3071,3 +3071,37 @@
   (is (.getMethod ChatCompletionToolRunner$Builder
                   "getTools$openai_java_core"
                   (make-array Class 0))))
+
+(deftest translates-input-token-count-access-programs
+  (let [p (input-token-count-params {:model "gpt-6.2-cyber"
+                                     :access-programs {:cyber :daybreak-blue}})]
+    (is (= "daybreak_blue"
+           (-> p .accessPrograms .get .cyber .get .asString)))))
+
+(deftest translates-model-list-params
+  (let [builder (ns-resolve 'openai.core '->model-list-params)]
+    (is (some? builder))
+    (when builder
+      (let [p (builder {:after "cursor" :limit 25 :order :desc})]
+        (is (= "cursor" (.get (.after p))))
+        (is (= 25 (.get (.limit p))))
+        (is (= "desc" (.asString (.get (.order p)))))))))
+
+(deftest lazy-model-list-passes-options-through-pages
+  (let [calls (atom [])
+        service-ref (atom nil)
+        service (proxy [com.openai.services.blocking.ModelService] []
+                  (list [params]
+                    (swap! calls conj params)
+                    (let [n (count @calls)
+                          model (impl/sdk-input-object {:id (str "model_" n) :created 1 :owned-by "openai" :object "model"} com.openai.models.models.Model)
+                          response (-> (com.openai.models.models.ModelListPageResponse/builder)
+                                       (.data [model]) (.hasMore (= 1 n)) (.lastId (str "model_" n)) (.build))]
+                      (-> (com.openai.models.models.ModelListPage/builder)
+                          (.service @service-ref) (.params params) (.response response) (.build)))))
+        _ (reset! service-ref service)
+        client (proxy [com.openai.client.OpenAIClient] [] (models [] service))]
+    (is (= ["model_1" "model_2"] (mapv :id (openai/list-models-lazy client {:order :desc :limit 1}))))
+    (is (= [1 1] (mapv #(impl/opt-get (.limit ^com.openai.models.models.ModelListParams %)) @calls)))
+    (is (= ["desc" "desc"] (mapv #(str (impl/opt-get (.order ^com.openai.models.models.ModelListParams %))) @calls)))
+    (is (= [nil "model_1"] (mapv #(impl/opt-get (.after ^com.openai.models.models.ModelListParams %)) @calls)))))
